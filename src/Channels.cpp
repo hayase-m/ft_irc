@@ -2,6 +2,7 @@
 #include "ClientState.hpp"
 #include "Clients.hpp"
 #include "IrcMessage.hpp"
+#include "IrcName.hpp"
 #include "OutgoingMessage.hpp"
 
 #include <algorithm>

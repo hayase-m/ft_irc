@@ -29,6 +29,4 @@ private:
   Clients &operator=(const Clients &other);
 };
 
-std::string MakeIrcNameKey(const std::string &name);
-
 #endif

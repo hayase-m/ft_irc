@@ -6,6 +6,11 @@
 #include <new>
 #include <utility>
 
+namespace {
+const std::string::size_type kMaxLineLength = 512;
+const std::string::size_type kCrlfLength = 2;
+} // namespace
+
 IrcServer::IrcServer(const std::string &password)
     : clients_(), registration_(password, clients_), channels_(clients_),
       commands_() {
@@ -58,9 +63,13 @@ bool IrcServer::ProcessLine(ClientId client_id, const std::string &line,
     return true;
   }
   if (command == NULL) {
-    outgoing_messages.push_back(
-        OutgoingMessage(client_id, ":ircserv 421 " + target + " " +
-                                       message.command + " :Unknown command"));
+    const std::string prefix = ":ircserv 421 " + target + " ";
+    const std::string suffix = " :Unknown command";
+    const std::string::size_type max_command_length =
+        kMaxLineLength - kCrlfLength - prefix.size() - suffix.size();
+    outgoing_messages.push_back(OutgoingMessage(
+        client_id,
+        prefix + message.command.substr(0, max_command_length) + suffix));
     return true;
   }
   return (this->*command->handler)(client_id, message, outgoing_messages);

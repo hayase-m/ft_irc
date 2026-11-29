@@ -1,48 +1,40 @@
 #ifndef FT_IRC_REGISTRATION_HPP
 #define FT_IRC_REGISTRATION_HPP
 
+#include "ClientId.hpp"
 #include "ClientState.hpp"
+#include "Clients.hpp"
 #include "IrcMessage.hpp"
-#include "Transport.hpp"
+#include "OutgoingMessage.hpp"
 
 #include <string>
-#include <map>
 #include <vector>
 
-class Registration
-{
-    public:
-        explicit Registration(const std::string &server_password);
+class Registration {
+public:
+  Registration(const std::string &server_password, Clients &clients);
 
-        bool AddClient(ClientId client_id);
-        void RemoveClient(ClientId client_id);
+  bool HandleMessage(ClientId client_id, const IrcMessage &message,
+                     std::vector<OutgoingMessage> &replies);
 
-        const ClientState *FindClient(ClientId client_id) const;
+private:
+  std::string server_password_;
+  Clients &clients_;
 
-        bool HandleMessage(
-            ClientId client_id,
-            const IrcMessage &message,
-            std::vector<std::string> &replies);
-        
-    private:
-        std::string server_password_;
-        std::map<ClientId, ClientState> clients_ ;
+  void HandlePass(ClientId client_id, ClientState &client,
+                  const IrcMessage &message,
+                  std::vector<OutgoingMessage> &replies);
 
-        void HandlePass(
-            ClientState &client,
-            const IrcMessage &message,
-            std::vector<std::string> &replies);
+  void HandleNick(ClientId client_id, ClientState &client,
+                  const IrcMessage &message,
+                  std::vector<OutgoingMessage> &replies);
 
-        void HandleNick(
-            ClientId client_id,
-            ClientState &client,
-            const IrcMessage &message,
-            std::vector<std::string> &replies);
+  void HandleUser(ClientId client_id, ClientState &client,
+                  const IrcMessage &message,
+                  std::vector<OutgoingMessage> &replies);
 
-        void HandleUser(
-            ClientState &client,
-            const IrcMessage &message,
-            std::vector<std::string> &replies);
+  Registration(const Registration &other);
+  Registration &operator=(const Registration &other);
 };
 
 #endif

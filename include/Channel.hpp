@@ -1,7 +1,7 @@
 #ifndef CHANNEL_HPP
 #define CHANNEL_HPP
 
-#include "Transport.hpp"
+#include "ClientId.hpp"
 
 #include <map>
 #include <string>

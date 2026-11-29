@@ -5,6 +5,9 @@
 #include <new>
 
 namespace {
+const std::string::size_type kMaxLineLength = 512;
+const std::string::size_type kCrlfLength = 2;
+
 bool IsRegistrationCommand(const std::string &command) {
   return command == "PASS" || command == "NICK" || command == "USER";
 }
@@ -40,13 +43,18 @@ bool IrcServer::ProcessLine(ClientId client_id, const std::string &line,
   if (IsRegistrationCommand(message.command))
     return registration_.HandleMessage(client_id, message, outgoing_messages);
   const std::string target = client->nickname.empty() ? "*" : client->nickname;
-  if (!client->registered)
+  if (!client->registered) {
     outgoing_messages.push_back(OutgoingMessage(
         client_id, ":ircserv 451 " + target + " :You have not registered"));
-  else
-    outgoing_messages.push_back(
-        OutgoingMessage(client_id, ":ircserv 421 " + target + " " +
-                                       message.command + " :Unknown command"));
+    return true;
+  }
+  const std::string prefix = ":ircserv 421 " + target + " ";
+  const std::string suffix = " :Unknown command";
+  const std::string::size_type max_command_length =
+      kMaxLineLength - kCrlfLength - prefix.size() - suffix.size();
+  outgoing_messages.push_back(OutgoingMessage(
+      client_id,
+      prefix + message.command.substr(0, max_command_length) + suffix));
   return true;
 }
 

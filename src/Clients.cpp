@@ -4,24 +4,6 @@
 #include <new>
 #include <utility>
 
-namespace {
-
-std::string NicknameKey(const std::string &nickname) {
-  const std::string upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ[]\\^";
-  const std::string lower = "abcdefghijklmnopqrstuvwxyz{}|~";
-  std::string key = nickname;
-
-  for (std::string::size_type i = 0; i < key.size(); ++i) {
-    const std::string::size_type index = upper.find(key[i]);
-
-    if (index != std::string::npos)
-      key[i] = lower[index];
-  }
-  return key;
-}
-
-} // namespace
-
 Clients::Clients() {}
 
 bool Clients::AddClient(ClientId client_id) {
@@ -55,15 +37,28 @@ ClientState *Clients::FindClient(ClientId client_id) {
 
 bool Clients::FindClientIdByNickname(const std::string &nickname,
                                      ClientId &client_id) const {
-  const std::string nickname_key = NicknameKey(nickname);
+  const std::string nickname_key = MakeIrcNameKey(nickname);
 
   for (std::map<ClientId, ClientState>::const_iterator client =
            clients_.begin();
        client != clients_.end(); ++client) {
-    if (NicknameKey(client->second.nickname) == nickname_key) {
+    if (MakeIrcNameKey(client->second.nickname) == nickname_key) {
       client_id = client->first;
       return true;
     }
   }
   return false;
+}
+
+std::string MakeIrcNameKey(const std::string &name){
+  const std::string kUppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ[]\\^";
+  const std::string kLowercase = "abcdefghijklmnopqrstuvwxyz{}|~";
+  std::string key = name;
+
+  for (std::string::size_type i = 0; i < key.size(); ++i) {
+    const std::string::size_type index = kUppercase.find(key[i]);
+    if(index != std::string::npos)
+      key[i] = kLowercase[index];
+  }
+  return key;
 }

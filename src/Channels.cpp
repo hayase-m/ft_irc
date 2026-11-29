@@ -21,18 +21,6 @@ bool IsValidChannelName(const std::string &name) {
          name.find('\0') == std::string::npos;
 }
 
-std::string ChannelKey(const std::string &name) {
-  const std::string upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ[]\\^";
-  const std::string lower = "abcdefghijklmnopqrstuvwxyz{}|~";
-  std::string key = name;
-  for (std::string::size_type i = 0; i < key.size(); ++i) {
-    const std::string::size_type index = upper.find(key[i]);
-    if (index != std::string::npos)
-      key[i] = lower[index];
-  }
-  return key;
-}
-
 void AddName(std::vector<OutgoingMessage> &replies, ClientId client_id,
              const std::string &header, std::string &line,
              const std::string &name) {
@@ -107,7 +95,7 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
     return;
   }
 
-  const std::string key = ChannelKey(name);
+  const std::string key = MakeIrcNameKey(name);
   ChannelMap::iterator channel = channels_.find(key);
   if (channel == channels_.end()) {
     Channel created(name);

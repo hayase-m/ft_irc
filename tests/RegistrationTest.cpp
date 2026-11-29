@@ -1,4 +1,6 @@
 #include "Registration.hpp"
+#include "Clients.hpp"
+#include "OutgoingMessage.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -10,18 +12,21 @@ namespace {
 
 int allocations_before_failure = -1;
 
-void Send(Registration &registration, ClientId id, const std::string &line,
-          std::vector<std::string> &replies)
+ConnectionAction Send(Registration &registration, ClientId id,
+                      const std::string &line,
+                      std::vector<OutgoingMessage> &replies)
 {
     IrcMessage message;
     assert(parseMessage(line, message));
-    assert(registration.HandleMessage(id, message, replies));
+    replies.clear();
+    return registration.HandleMessage(id, message, replies);
 }
 
-void ExpectCode(const std::vector<std::string> &replies, const std::string &code)
+void ExpectCode(const std::vector<OutgoingMessage> &replies,
+                const std::string &code)
 {
     assert(replies.size() == 1);
-    assert(replies[0].compare(0, 13, ":ircserv " + code + " ") == 0);
+    assert(replies[0].line.compare(0, 13, ":ircserv " + code + " ") == 0);
 }
 
 void TestAllOrders()
@@ -33,41 +38,42 @@ void TestAllOrders()
 
     do
     {
-        Registration registration("secret");
-        std::vector<std::string> replies;
-        assert(registration.AddClient(1));
+        Clients clients;
+        Registration registration("secret", clients);
+        std::vector<OutgoingMessage> replies;
+        assert(clients.AddClient(1));
 
         for (int i = 0; i < 3; ++i)
         {
             Send(registration, 1, commands[order[i]], replies);
-            assert(registration.FindClient(1)->registered == (i == 2));
+            assert(clients.FindClient(1)->registered == (i == 2));
             if (i < 2)
                 assert(replies.empty());
         }
 
         ExpectCode(replies, "001");
-        assert(registration.FindClient(1)->realname == "Taro Yamada");
+        assert(clients.FindClient(1)->realname == "Taro Yamada");
         Send(registration, 1, "PASS secret", replies);
         ExpectCode(replies, "462");
         Send(registration, 1, "USER other 0 * :Other Name", replies);
         ExpectCode(replies, "462");
-        assert(registration.FindClient(1)->username == "taro");
-    } while (std::next_permutation(order, order + 3));
+        assert(clients.FindClient(1)->username == "taro");
+    } while (std::next_permutation(order + 1, order + 3));
 }
 
 void TestErrorsAndRemoval()
 {
-    Registration registration("secret");
-    std::vector<std::string> replies;
+    Clients clients;
+    Registration registration("secret", clients);
+    std::vector<OutgoingMessage> replies;
 
-    assert(registration.AddClient(1));
-    assert(registration.AddClient(2));
+    assert(clients.AddClient(1));
+    assert(clients.AddClient(2));
 
     Send(registration, 1, "PASS", replies);
     ExpectCode(replies, "461");
     Send(registration, 1, "PASS wrong", replies);
-    ExpectCode(replies, "464");
-    assert(!registration.FindClient(1)->authenticated);
+    assert(replies.empty());
 
     Send(registration, 1, "USER taro", replies);
     ExpectCode(replies, "461");
@@ -79,38 +85,63 @@ void TestErrorsAndRemoval()
     ExpectCode(replies, "432");
     Send(registration, 1, "NICK Abcdefghi", replies);
     assert(replies.empty());
-    assert(!registration.AddClient(1));
-    assert(registration.FindClient(1)->nickname == "Abcdefghi");
+    assert(!clients.AddClient(1));
+    assert(clients.FindClient(1)->nickname == "Abcdefghi");
 
     Send(registration, 2, "NICK abcdefghi", replies);
     ExpectCode(replies, "433");
-    assert(registration.FindClient(2)->nickname.empty());
+    assert(clients.FindClient(2)->nickname.empty());
 
-    registration.RemoveClient(1);
-    assert(!registration.FindClient(1));
+    clients.RemoveClient(1);
+    assert(!clients.FindClient(1));
     Send(registration, 1, "PASS secret", replies);
-    assert(!registration.FindClient(1));
+    assert(!clients.FindClient(1));
     assert(replies.empty());
 
     Send(registration, 2, "NICK abcdefghi", replies);
-    assert(registration.FindClient(2)->nickname == "abcdefghi");
+    assert(clients.FindClient(2)->nickname == "abcdefghi");
     assert(replies.empty());
+}
+
+void TestPasswordMismatchClosesAfterReply()
+{
+    const std::string passwords[] = {"PASS wrong", ""};
+
+    for (int i = 0; i < 2; ++i)
+    {
+        Clients clients;
+        Registration registration("secret", clients);
+        std::vector<OutgoingMessage> replies;
+        assert(clients.AddClient(1));
+
+        if (!passwords[i].empty())
+            assert(Send(registration, 1, passwords[i], replies) == kKeepOpen);
+        assert(Send(registration, 1, "NICK Taro", replies) == kKeepOpen);
+        assert(Send(registration, 1, "USER taro 0 * :Taro Yamada", replies) ==
+               kCloseAfterFlush);
+
+        assert(replies.size() == 2);
+        assert(replies[0].line == ":ircserv 464 Taro :Password incorrect");
+        assert(replies[1].line == "ERROR :Closing connection");
+        assert(!clients.FindClient(1)->authenticated);
+        assert(!clients.FindClient(1)->registered);
+    }
 }
 
 void TestAllocationFailures()
 {
-    Registration registration("secret");
+    Clients clients;
+    Registration registration("secret", clients);
     allocations_before_failure = 0;
-    const bool added = registration.AddClient(1);
+    const bool added = clients.AddClient(1);
     allocations_before_failure = -1;
     assert(!added);
-    assert(!registration.FindClient(1));
-    assert(registration.AddClient(1));
+    assert(!clients.FindClient(1));
+    assert(clients.AddClient(1));
 
-    std::vector<std::string> replies;
+    std::vector<OutgoingMessage> replies;
     Send(registration, 1, "PASS secret", replies);
     Send(registration, 1, "NICK Taro", replies);
-    replies.push_back("previous reply");
 
     IrcMessage user;
     assert(parseMessage(
@@ -120,11 +151,13 @@ void TestAllocationFailures()
     for (int allocation = 0; allocation < 64; ++allocation)
     {
         allocations_before_failure = allocation;
-        const bool handled = registration.HandleMessage(1, user, replies);
+        replies.clear();
+        const ConnectionAction action =
+            registration.HandleMessage(1, user, replies);
         allocations_before_failure = -1;
 
-        const ClientState *state = registration.FindClient(1);
-        if (handled)
+        const ClientState *state = clients.FindClient(1);
+        if (action == kKeepOpen)
         {
             assert(state->registered);
             assert(state->username == "taro");
@@ -133,12 +166,8 @@ void TestAllocationFailures()
             return;
         }
 
-        assert(state->authenticated);
+        assert(action == kCloseNow);
         assert(!state->registered);
-        assert(state->nickname == "Taro");
-        assert(state->username.empty());
-        assert(state->realname.empty());
-        assert(replies.size() == 1 && replies[0] == "previous reply");
     }
 
     assert(false);
@@ -168,6 +197,7 @@ int main()
 {
     TestAllOrders();
     TestErrorsAndRemoval();
+    TestPasswordMismatchClosesAfterReply();
     TestAllocationFailures();
     std::cout << "Registration tests passed" << std::endl;
 }

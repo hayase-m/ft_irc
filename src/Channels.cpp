@@ -50,8 +50,9 @@ void AddName(std::vector<OutgoingMessage> &replies, ClientId client_id,
 
 Channels::Channels(const Clients &clients) : clients_(clients) {}
 
-bool Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
-                          std::vector<OutgoingMessage> &replies) {
+ConnectionAction
+Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
+                     std::vector<OutgoingMessage> &replies) {
   std::vector<ChannelMap::iterator> joined;
 
   try {
@@ -59,10 +60,7 @@ bool Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
     if (message.command == "JOIN" && client != NULL) {
       const std::string target =
           client->nickname.empty() ? "*" : client->nickname;
-      if (!client->registered) {
-        replies.push_back(OutgoingMessage(
-            client_id, ":ircserv 451 " + target + " :You have not registered"));
-      } else if (message.params.empty() || message.params[0].empty()) {
+      if (message.params.empty() || message.params[0].empty()) {
         replies.push_back(
             OutgoingMessage(client_id, ":ircserv 461 " + target +
                                            " JOIN :Not enough parameters"));
@@ -89,9 +87,9 @@ bool Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
       if (channel->second.members.empty())
         channels_.erase(channel);
     }
-    return false;
+    return kCloseNow;
   }
-  return true;
+  return kKeepOpen;
 }
 
 void Channels::JoinChannel(ClientId client_id, const std::string &name,

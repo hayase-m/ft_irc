@@ -1,6 +1,7 @@
 #ifndef CHANNELS_HPP
 #define CHANNELS_HPP
 
+#include "Channel.hpp"
 #include "ClientId.hpp"
 #include "ConnectionAction.hpp"
 #include "OutgoingMessage.hpp"
@@ -20,14 +21,6 @@ public:
                               std::vector<OutgoingMessage> &replies);
 
 private:
-  enum Role { kMember, kOperator };
-  typedef std::map<ClientId, Role> Members;
-
-  struct Channel {
-    std::string name;
-    Members members;
-  };
-
   typedef std::map<std::string, Channel> ChannelMap;
 
   const Clients &clients_;
@@ -37,7 +30,8 @@ private:
                    std::vector<OutgoingMessage> &replies,
                    std::vector<ChannelMap::iterator> &joined);
 
-  void BuildJoinReplies(ClientId client_id, const Channel &channel, Role role,
+  void BuildJoinReplies(ClientId client_id, const Channel &channel,
+                        Channel::Role role,
                         std::vector<OutgoingMessage> &replies) const;
 
   Channels(const Channels &other);

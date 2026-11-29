@@ -19,7 +19,10 @@ public:
 
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
-
+  void BuildQuitReplies(ClientId client_id, const char *reason,
+                      std::vector<OutgoingMessage> &replies) const;
+  void RemoveClient(ClientId client_id);
+  
 private:
   typedef std::map<std::string, Channel> ChannelMap;
 

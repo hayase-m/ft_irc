@@ -15,16 +15,12 @@ int allocations_before_failure = -1;
 
 void SendLine(IrcServer &server, ClientId client_id, const std::string &line,
               std::vector<OutgoingMessage> &replies) {
-  std::vector<ClientId> client_ids_to_disconnect;
-  server.HandleLine(client_id, line, replies, client_ids_to_disconnect);
-  assert(client_ids_to_disconnect.empty());
+  assert(server.HandleLine(client_id, line, replies) == kKeepOpen);
 }
 
 void Register(IrcServer &server, ClientId client_id,
               const std::string &nickname) {
-  std::vector<ClientId> client_ids_to_disconnect;
-  server.HandleConnected(client_id, client_ids_to_disconnect);
-  assert(client_ids_to_disconnect.empty());
+  assert(server.HandleConnected(client_id) == kKeepOpen);
 
   const std::string commands[] = {"PASS secret", "NICK " + nickname,
                                    "USER guest 0 * :Guest"};
@@ -92,9 +88,7 @@ void TestMembersAndOperatorsAreScopedToEachChannel() {
 void TestRejectedRequestsAndChannelLength() {
   IrcServer server("secret");
   Register(server, 1, "Taro");
-  std::vector<ClientId> client_ids_to_disconnect;
-  server.HandleConnected(2, client_ids_to_disconnect);
-  assert(client_ids_to_disconnect.empty());
+  assert(server.HandleConnected(2) == kKeepOpen);
 
   std::vector<OutgoingMessage> replies =
       SendJoin(server, 2, "JOIN #room");
@@ -170,25 +164,20 @@ void TestAllocationFailureRollsBackMembershipAndReplies() {
   Register(server, 2, "Hanako");
   SendJoin(server, 1, "JOIN #room");
 
-  const OutgoingMessage previous(1, "previous reply");
   const std::string join_line = "JOIN #room,#second";
 
   for (int allocation = 0; allocation < 256; ++allocation) {
-    std::vector<OutgoingMessage> replies(1, previous);
-    std::vector<ClientId> client_ids_to_disconnect;
-    client_ids_to_disconnect.reserve(1);
+    std::vector<OutgoingMessage> replies;
     allocations_before_failure = allocation;
-    server.HandleLine(2, join_line, replies,
-                      client_ids_to_disconnect);
+    const ConnectionAction action = server.HandleLine(2, join_line, replies);
     allocations_before_failure = -1;
-    if (client_ids_to_disconnect.empty()) {
+    if (action == kKeepOpen) {
       assert(replies.size() == 7);
       ExpectReply(replies[2], 2, ":ircserv 353 Hanako = #room :@Taro Hanako");
       ExpectReply(replies[5], 2, ":ircserv 353 Hanako = #second :@Hanako");
       return;
     }
-    assert(client_ids_to_disconnect.size() == 1);
-    assert(client_ids_to_disconnect[0] == 2);
+    assert(action == kCloseNow);
     assert(replies.empty());
   }
   assert(false);

@@ -26,62 +26,39 @@ bool IsValidNickname(const std::string &nickname) {
   return first_characters.find(nickname[0]) != std::string::npos &&
          nickname.find_first_not_of(all_characters) == std::string::npos;
 }
-
-void TryCompleteRegistration(ClientId client_id, ClientState &candidate,
-                             std::vector<OutgoingMessage> &replies) {
-  if (candidate.registered || !candidate.authenticated ||
-      candidate.nickname.empty() || candidate.username.empty())
-    return;
-
-  replies.push_back(OutgoingMessage(client_id, ":ircserv 001 " +
-                                                   candidate.nickname +
-                                                   " :Welcome to the IRC network"));
-
-  candidate.registered = true;
-}
-
 } // namespace
 
 Registration::Registration(const std::string &server_password, Clients &clients)
     : server_password_(server_password), clients_(clients) {}
 
-bool Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
-                                 std::vector<OutgoingMessage> &replies) {
+ConnectionAction
+Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
+                            std::vector<OutgoingMessage> &replies) {
   ClientState *client = clients_.FindClient(client_id);
+  ConnectionAction action = kKeepOpen;
 
   if (client == NULL ||
       (message.command != "PASS" && message.command != "NICK" &&
        message.command != "USER") ||
       (message.command == "NICK" && client->registered)) {
     replies.clear();
-    return true;
+    return kKeepOpen;
   }
 
   try {
-    ClientState candidate = *client;
-    std::vector<OutgoingMessage> pending;
-
     if (message.command == "PASS")
-      HandlePass(client_id, candidate, message, pending);
+      HandlePass(client_id, *client, message, replies);
     else if (message.command == "NICK")
-      HandleNick(client_id, candidate, message, pending);
+      HandleNick(client_id, *client, message, replies);
     else
-      HandleUser(client_id, candidate, message, pending);
+      HandleUser(client_id, *client, message, replies);
 
-    if (pending.empty())
-      TryCompleteRegistration(client_id, candidate, pending);
-
-    ClientState &current = *client;
-    current.nickname.swap(candidate.nickname);
-    current.username.swap(candidate.username);
-    current.realname.swap(candidate.realname);
-    current.authenticated = candidate.authenticated;
-    current.registered = candidate.registered;
-    replies.swap(pending);
+    if (replies.empty())
+      action = TryCompleteRegistration(client_id, *client, replies);
   } catch (const std::bad_alloc &) {
-    return false;
+    return kCloseNow;
   }
-  return true;
+  return action;
 }
 
 void Registration::HandlePass(ClientId client_id, ClientState &client,
@@ -99,13 +76,8 @@ void Registration::HandlePass(ClientId client_id, ClientState &client,
         client_id, ":ircserv 461 " + target + " PASS :Not enough parameters"));
     return;
   }
-  if (message.params[0] != server_password_) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 464 " + target + " :Password incorrect"));
-    return;
-  }
-
-  client.authenticated = true;
+  client.has_connection_password = true;
+  client.connection_password = message.params[0];
 }
 
 void Registration::HandleNick(ClientId client_id, ClientState &client,
@@ -114,8 +86,8 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
   const std::string target = client.nickname.empty() ? "*" : client.nickname;
 
   if (message.params.empty() || message.params[0].empty()) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 431 " + target + " :No nickname given"));
+    replies.push_back(OutgoingMessage(client_id, ":ircserv 431 " + target +
+                                                     " :No nickname given"));
     return;
   }
 
@@ -139,10 +111,9 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
 
   if (clients_.FindClientIdByNickname(nickname, owner_id) &&
       owner_id != client_id) {
-    replies.push_back(OutgoingMessage(client_id,
-                                      ":ircserv 433 " + target + " " +
-                                          nickname +
-                                          " :Nickname is already in use"));
+    replies.push_back(
+        OutgoingMessage(client_id, ":ircserv 433 " + target + " " + nickname +
+                                       " :Nickname is already in use"));
     return;
   }
   client.nickname = nickname;
@@ -170,4 +141,26 @@ void Registration::HandleUser(ClientId client_id, ClientState &client,
 
   client.username = username;
   client.realname = realname;
+}
+
+ConnectionAction
+Registration::TryCompleteRegistration(ClientId client_id, ClientState &client,
+                                      std::vector<OutgoingMessage> &replies) {
+  if (client.registered || client.nickname.empty() || client.username.empty())
+    return kKeepOpen;
+
+  if (!client.has_connection_password ||
+      client.connection_password != server_password_) {
+    replies.push_back(OutgoingMessage(
+        client_id, ":ircserv 464 " + client.nickname + " :Password incorrect"));
+    replies.push_back(OutgoingMessage(client_id, "ERROR :Closing connection"));
+    return kCloseAfterFlush;
+  }
+  client.authenticated = true;
+
+  replies.push_back(
+      OutgoingMessage(client_id, ":ircserv 001 " + client.nickname +
+                                     " :Welcome to the IRC network"));
+  client.registered = true;
+  return kKeepOpen;
 }

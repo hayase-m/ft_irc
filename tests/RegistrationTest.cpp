@@ -12,12 +12,14 @@ namespace {
 
 int allocations_before_failure = -1;
 
-void Send(Registration &registration, ClientId id, const std::string &line,
-          std::vector<OutgoingMessage> &replies)
+ConnectionAction Send(Registration &registration, ClientId id,
+                      const std::string &line,
+                      std::vector<OutgoingMessage> &replies)
 {
     IrcMessage message;
     assert(parseMessage(line, message));
-    assert(registration.HandleMessage(id, message, replies));
+    replies.clear();
+    return registration.HandleMessage(id, message, replies);
 }
 
 void ExpectCode(const std::vector<OutgoingMessage> &replies,
@@ -56,7 +58,7 @@ void TestAllOrders()
         Send(registration, 1, "USER other 0 * :Other Name", replies);
         ExpectCode(replies, "462");
         assert(clients.FindClient(1)->username == "taro");
-    } while (std::next_permutation(order, order + 3));
+    } while (std::next_permutation(order + 1, order + 3));
 }
 
 void TestErrorsAndRemoval()
@@ -71,8 +73,7 @@ void TestErrorsAndRemoval()
     Send(registration, 1, "PASS", replies);
     ExpectCode(replies, "461");
     Send(registration, 1, "PASS wrong", replies);
-    ExpectCode(replies, "464");
-    assert(!clients.FindClient(1)->authenticated);
+    assert(replies.empty());
 
     Send(registration, 1, "USER taro", replies);
     ExpectCode(replies, "461");
@@ -102,6 +103,31 @@ void TestErrorsAndRemoval()
     assert(replies.empty());
 }
 
+void TestPasswordMismatchClosesAfterReply()
+{
+    const std::string passwords[] = {"PASS wrong", ""};
+
+    for (int i = 0; i < 2; ++i)
+    {
+        Clients clients;
+        Registration registration("secret", clients);
+        std::vector<OutgoingMessage> replies;
+        assert(clients.AddClient(1));
+
+        if (!passwords[i].empty())
+            assert(Send(registration, 1, passwords[i], replies) == kKeepOpen);
+        assert(Send(registration, 1, "NICK Taro", replies) == kKeepOpen);
+        assert(Send(registration, 1, "USER taro 0 * :Taro Yamada", replies) ==
+               kCloseAfterFlush);
+
+        assert(replies.size() == 2);
+        assert(replies[0].line == ":ircserv 464 Taro :Password incorrect");
+        assert(replies[1].line == "ERROR :Closing connection");
+        assert(!clients.FindClient(1)->authenticated);
+        assert(!clients.FindClient(1)->registered);
+    }
+}
+
 void TestAllocationFailures()
 {
     Clients clients;
@@ -116,7 +142,6 @@ void TestAllocationFailures()
     std::vector<OutgoingMessage> replies;
     Send(registration, 1, "PASS secret", replies);
     Send(registration, 1, "NICK Taro", replies);
-    replies.push_back(OutgoingMessage(1, "previous reply"));
 
     IrcMessage user;
     assert(parseMessage(
@@ -126,11 +151,13 @@ void TestAllocationFailures()
     for (int allocation = 0; allocation < 64; ++allocation)
     {
         allocations_before_failure = allocation;
-        const bool handled = registration.HandleMessage(1, user, replies);
+        replies.clear();
+        const ConnectionAction action =
+            registration.HandleMessage(1, user, replies);
         allocations_before_failure = -1;
 
         const ClientState *state = clients.FindClient(1);
-        if (handled)
+        if (action == kKeepOpen)
         {
             assert(state->registered);
             assert(state->username == "taro");
@@ -139,12 +166,8 @@ void TestAllocationFailures()
             return;
         }
 
-        assert(state->authenticated);
+        assert(action == kCloseNow);
         assert(!state->registered);
-        assert(state->nickname == "Taro");
-        assert(state->username.empty());
-        assert(state->realname.empty());
-        assert(replies.size() == 1 && replies[0].line == "previous reply");
     }
 
     assert(false);
@@ -174,6 +197,7 @@ int main()
 {
     TestAllOrders();
     TestErrorsAndRemoval();
+    TestPasswordMismatchClosesAfterReply();
     TestAllocationFailures();
     std::cout << "Registration tests passed" << std::endl;
 }

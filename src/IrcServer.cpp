@@ -26,30 +26,30 @@ void IrcServer::AddCommand(const std::string &name, CommandHandler handler,
   commands_.insert(std::make_pair(name, command));
 }
 
-void IrcServer::HandleConnected(
-    ClientId client_id, std::vector<ClientId> &client_ids_to_disconnect) {
-  if (!clients_.AddClient(client_id))
-    client_ids_to_disconnect.push_back(client_id);
+ConnectionAction IrcServer::HandleConnected(ClientId client_id) {
+  return clients_.AddClient(client_id) ? kKeepOpen : kCloseNow;
 }
 
-void IrcServer::HandleLine(ClientId client_id, const std::string &line,
-                           std::vector<OutgoingMessage> &outgoing_messages,
-                           std::vector<ClientId> &client_ids_to_disconnect) {
+ConnectionAction
+IrcServer::HandleLine(ClientId client_id, const std::string &line,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  ConnectionAction action = kCloseNow;
   try {
-    if (ProcessLine(client_id, line, outgoing_messages))
-      return;
+    action = ProcessLine(client_id, line, outgoing_messages);
   } catch (const std::bad_alloc &) {
   }
-  outgoing_messages.clear();
-  client_ids_to_disconnect.push_back(client_id);
+  if (action == kCloseNow)
+    outgoing_messages.clear();
+  return action;
 }
 
-bool IrcServer::ProcessLine(ClientId client_id, const std::string &line,
-                            std::vector<OutgoingMessage> &outgoing_messages) {
+ConnectionAction
+IrcServer::ProcessLine(ClientId client_id, const std::string &line,
+                       std::vector<OutgoingMessage> &outgoing_messages) {
   const ClientState *client = clients_.FindClient(client_id);
   IrcMessage message;
   if (client == NULL || !parseMessage(line, message))
-    return true;
+    return kKeepOpen;
 
   const Command *command = FindCommand(message.command);
 
@@ -60,7 +60,7 @@ bool IrcServer::ProcessLine(ClientId client_id, const std::string &line,
   if (!client->registered) {
     outgoing_messages.push_back(OutgoingMessage(
         client_id, ":ircserv 451 " + target + " :You have not registered"));
-    return true;
+    return kKeepOpen;
   }
   if (command == NULL) {
     const std::string prefix = ":ircserv 421 " + target + " ";
@@ -70,7 +70,7 @@ bool IrcServer::ProcessLine(ClientId client_id, const std::string &line,
     outgoing_messages.push_back(OutgoingMessage(
         client_id,
         prefix + message.command.substr(0, max_command_length) + suffix));
-    return true;
+    return kKeepOpen;
   }
   return (this->*command->handler)(client_id, message, outgoing_messages);
 }
@@ -84,14 +84,15 @@ const IrcServer::Command *IrcServer::FindCommand(const std::string &name) const 
   return &command->second;
 }
 
-bool IrcServer::HandleRegistration(
-    ClientId client_id, const IrcMessage &message,
-    std::vector<OutgoingMessage> &outgoing_messages) {
+ConnectionAction
+IrcServer::HandleRegistration(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &outgoing_messages) {
   return registration_.HandleMessage(client_id, message, outgoing_messages);
 }
 
-bool IrcServer::HandleJoin(ClientId client_id, const IrcMessage &message,
-                           std::vector<OutgoingMessage> &outgoing_messages) {
+ConnectionAction
+IrcServer::HandleJoin(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandleJoin(client_id, message, outgoing_messages);
 }
 

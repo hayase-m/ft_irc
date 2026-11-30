@@ -34,6 +34,8 @@ private:
                         Channel::Role role,
                         std::vector<OutgoingMessage> &replies) const;
 
+  void RemoveFromChannel(ClientId client_id, ChannelMap::iterator channel);
+
   Channels(const Channels &other);
   Channels &operator=(const Channels &other);
 };

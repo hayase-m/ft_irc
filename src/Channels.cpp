@@ -35,13 +35,41 @@ void AddName(std::vector<OutgoingMessage> &replies, ClientId client_id,
   line += name;
 }
 
+std::string MakeNeedMoreParams(const std::string &target,
+                               const std::string &command) {
+  return ":ircserv 461 " + target + " " + command + " :Not enough parameters";
+}
+
+std::string MakeReplyName(const std::string &name) {
+  const bool can_use = !name.empty() && name.size() <= kMaxChannelLength &&
+                       name[0] != ':' &&
+                       name.find_first_of(" \a\r\n") == std::string::npos &&
+                       name.find('\0') == std::string::npos;
+  return can_use ? name : "*";
+}
+
+std::string MakeClientMessage(const ClientState &client,
+                              const std::string &command,
+                              const std::string &params) {
+  const std::string prefix = ":" + client.nickname + "!";
+  const std::string suffix = "@ircserv " + command + " " + params;
+  const bool valid_username =
+      client.username.size() <=
+          kMaxLineLength - kCrlfLength - prefix.size() - suffix.size() &&
+      client.username.find_first_of(" @\r\n") == std::string::npos &&
+      client.username.find('\0') == std::string::npos;
+  const std::string &username =
+      valid_username ? client.username : client.nickname;
+  return prefix + username + suffix;
+}
+
 } // namespace
 
 Channels::Channels(const Clients &clients) : clients_(clients) {}
 
-ConnectionAction
-Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
-                     std::vector<OutgoingMessage> &replies) {
+ConnectionAction Channels::HandleJoin(ClientId client_id,
+                                      const IrcMessage &message,
+                                      std::vector<OutgoingMessage> &replies) {
   std::vector<ChannelMap::iterator> joined;
 
   try {
@@ -51,8 +79,7 @@ Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
           client->nickname.empty() ? "*" : client->nickname;
       if (message.params.empty() || message.params[0].empty()) {
         replies.push_back(
-            OutgoingMessage(client_id, ":ircserv 461 " + target +
-                                           " JOIN :Not enough parameters"));
+            OutgoingMessage(client_id, MakeNeedMoreParams(target, "JOIN")));
       } else {
         const std::string &names = message.params[0];
         joined.reserve(std::count(names.begin(), names.end(), ',') + 1);
@@ -71,10 +98,7 @@ Channels::HandleJoin(ClientId client_id, const IrcMessage &message,
     for (std::vector<ChannelMap::iterator>::reverse_iterator it =
              joined.rbegin();
          it != joined.rend(); ++it) {
-      ChannelMap::iterator channel = *it;
-      channel->second.RemoveMember(client_id);
-      if (channel->second.IsEmpty())
-        channels_.erase(channel);
+      RemoveFromChannel(client_id, *it);
     }
     return kCloseNow;
   }
@@ -85,11 +109,7 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
                            std::vector<OutgoingMessage> &replies,
                            std::vector<ChannelMap::iterator> &joined) {
   if (!IsValidChannelName(name)) {
-    const bool fits_parameter =
-        !name.empty() && name.size() <= kMaxChannelLength && name[0] != ':' &&
-        name.find_first_of(" \a\r\n") == std::string::npos &&
-        name.find('\0') == std::string::npos;
-    const std::string rejected_name = fits_parameter ? name : "*";
+    const std::string rejected_name = MakeReplyName(name);
     replies.push_back(OutgoingMessage(
         client_id, ":ircserv 476 " + clients_.FindClient(client_id)->nickname +
                        " " + rejected_name + " :Bad Channel Mask"));
@@ -116,16 +136,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
                                 Channel::Role role,
                                 std::vector<OutgoingMessage> &replies) const {
   const ClientState &client = *clients_.FindClient(client_id);
-  const std::string prefix = ":" + client.nickname + "!";
-  const std::string suffix = "@ircserv JOIN " + channel.GetName();
-  const bool valid_username =
-      client.username.size() <=
-          kMaxLineLength - kCrlfLength - prefix.size() - suffix.size() &&
-      client.username.find_first_of(" @\r\n") == std::string::npos &&
-      client.username.find('\0') == std::string::npos;
-  const std::string &username =
-      valid_username ? client.username : client.nickname;
-  const std::string join = prefix + username + suffix;
+  const std::string join = MakeClientMessage(client, "JOIN", channel.GetName());
   replies.push_back(OutgoingMessage(client_id, join));
 
   const std::string header =
@@ -145,8 +156,14 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
   AddName(replies, client_id, header, line,
           role == Channel::kOperator ? "@" + client.nickname : client.nickname);
   replies.push_back(OutgoingMessage(client_id, line));
-  replies.push_back(OutgoingMessage(client_id, ":ircserv 366 " +
-                                                   client.nickname + " " +
-                                                   channel.GetName() +
-                                                   " :End of NAMES list"));
+  replies.push_back(OutgoingMessage(
+      client_id, ":ircserv 366 " + client.nickname + " " + channel.GetName() +
+                     " :End of NAMES list"));
+}
+
+void Channels::RemoveFromChannel(ClientId client_id,
+                                 ChannelMap::iterator channel) {
+  channel->second.RemoveMember(client_id);
+  if (channel->second.IsEmpty())
+    channels_.erase(channel);
 }

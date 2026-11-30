@@ -159,8 +159,7 @@ Registration::TryCompleteRegistration(ClientId client_id, ClientState &client,
   client.authenticated = true;
 
   AddReply(replies, client_id,
-           ":ircserv 001 " + client.nickname +
-               " :Welcome to the IRC network");
+           ":ircserv 001 " + client.nickname + " :Welcome to the IRC network");
   client.registered = true;
   return kKeepOpen;
 }

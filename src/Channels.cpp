@@ -41,24 +41,26 @@ std::string MakeReplyChannelName(const std::string &name) {
   return can_use ? name : "*";
 }
 
-std::string MakeClientMessage(const ClientState &client,
-                              const std::string &command,
-                              const std::string &params) {
-  const std::string prefix = ":" + client.nickname + "!";
-  const std::string suffix = "@ircserv " + command + " " + params;
-  const bool valid_username =
-      client.username.size() <=
-          kMaxLineLength - kCrlfLength - prefix.size() - suffix.size() &&
-      client.username.find_first_of(" @\r\n") == std::string::npos &&
-      client.username.find('\0') == std::string::npos;
-  const std::string &username =
-      valid_username ? client.username : client.nickname;
-  return prefix + username + suffix;
-}
-
 } // namespace
 
 Channels::Channels(const Clients &clients) : clients_(clients) {}
+
+void Channels::CollectChannelPeers(ClientId client_id,
+                                   std::set<ClientId> &peers) const {
+  for (ChannelMap::const_iterator it = channels_.begin(); it != channels_.end();
+       ++it) {
+    const Channel &channel = it->second;
+    if (channel.HasMember(client_id)) {
+      const Channel::Members &members = channel.GetMembers();
+      for (Channel::Members::const_iterator member = members.begin();
+           member != members.end(); ++member) {
+        if (member->first == client_id)
+          continue;
+        peers.insert(member->first);
+      }
+    }
+  }
+}
 
 ConnectionAction Channels::HandleJoin(ClientId client_id,
                                       const IrcMessage &message,

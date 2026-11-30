@@ -36,8 +36,8 @@ private:
   typedef std::map<std::string, Command> CommandMap;
 
   Clients clients_;
-  Registration registration_;
   Channels channels_;
+  Registration registration_;
   CommandMap commands_;
 
   void AddCommand(const std::string &name, CommandHandler handler,

@@ -7,6 +7,7 @@
 #include "OutgoingMessage.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,8 @@ class Clients;
 class Channels {
 public:
   explicit Channels(const Clients &clients);
+
+  void CollectChannelPeers(ClientId client_id, std::set<ClientId> &peers) const;
 
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);

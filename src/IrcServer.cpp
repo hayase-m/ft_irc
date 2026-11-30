@@ -8,8 +8,8 @@
 #include <utility>
 
 IrcServer::IrcServer(const std::string &password)
-    : clients_(), registration_(password, clients_), channels_(clients_),
-      commands_() {
+    : clients_(), channels_(clients_),
+      registration_(password, clients_, channels_), commands_() {
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);

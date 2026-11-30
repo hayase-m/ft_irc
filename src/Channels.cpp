@@ -3,6 +3,7 @@
 #include "Clients.hpp"
 #include "IrcMessage.hpp"
 #include "IrcName.hpp"
+#include "IrcProtocol.hpp"
 #include "OutgoingMessage.hpp"
 #include "Replies.hpp"
 
@@ -13,8 +14,6 @@
 namespace {
 
 const std::string::size_type kMaxChannelLength = 50;
-const std::string::size_type kMaxLineLength = 512;
-const std::string::size_type kCrlfLength = 2;
 
 bool IsValidChannelName(const std::string &name) {
   return name.size() >= 2 && name.size() <= kMaxChannelLength &&

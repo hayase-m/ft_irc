@@ -1,12 +1,6 @@
 #include "Replies.hpp"
 #include "ClientState.hpp"
-
-namespace {
-
-const std::string::size_type kMaxLineLength = 512;
-const std::string::size_type kCrlfLength = 2;
-
-} // namespace
+#include "IrcProtocol.hpp"
 
 std::string MakeReplyTarget(const ClientState &client) {
   return client.nickname.empty() ? "*" : client.nickname;

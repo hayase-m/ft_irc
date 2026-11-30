@@ -1,8 +1,8 @@
 #include "IrcName.hpp"
 
 std::string MakeIrcNameKey(const std::string &name) {
-  const std::string kUppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ[]\\^";
-  const std::string kLowercase = "abcdefghijklmnopqrstuvwxyz{}|~";
+  const std::string kUppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ[]\\~";
+  const std::string kLowercase = "abcdefghijklmnopqrstuvwxyz{}|^";
   std::string key = name;
 
   for (std::string::size_type i = 0; i < key.size(); ++i) {

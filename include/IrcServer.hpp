@@ -43,15 +43,16 @@ private:
   void AddCommand(const std::string &name, CommandHandler handler,
                   bool requires_registration);
 
-  ConnectionAction
-  ProcessLine(ClientId client_id, const std::string &line,
-              std::vector<OutgoingMessage> &outgoing_messages);
+  ConnectionAction ProcessLine(ClientId client_id, const std::string &line,
+                               std::vector<OutgoingMessage> &outgoing_messages);
   const Command *FindCommand(const std::string &name) const;
 
   ConnectionAction
   HandleRegistration(ClientId client_id, const IrcMessage &message,
                      std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &outgoing_messages);
+  ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages);
 
   IrcServer(const IrcServer &other);

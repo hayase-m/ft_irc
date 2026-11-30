@@ -105,7 +105,7 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
   if (!IsValidChannelName(name)) {
     const std::string rejected_name = MakeReplyChannelName(name);
     AddReply(replies, client_id,
-             MakeBadChanMask(clients_.FindClient(client_id)->nickname,
+             MakeBadChanMask(MakeReplyTarget(*clients_.FindClient(client_id)),
                              rejected_name));
     return;
   }
@@ -134,7 +134,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
   AddReply(replies, client_id, join);
 
   const std::string header =
-      MakeNamReplyHeader(client.nickname, channel.GetName());
+      MakeNamReplyHeader(MakeReplyTarget(client), channel.GetName());
   std::string line = header;
   const Channel::Members &members = channel.GetMembers();
   for (Channel::Members::const_iterator it = members.begin();
@@ -151,7 +151,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
           role == Channel::kOperator ? "@" + client.nickname : client.nickname);
   AddReply(replies, client_id, line);
   AddReply(replies, client_id,
-           MakeEndOfNames(client.nickname, channel.GetName()));
+           MakeEndOfNames(MakeReplyTarget(client), channel.GetName()));
 }
 
 ConnectionAction Channels::HandlePart(ClientId client_id,
@@ -198,25 +198,25 @@ void Channels::PreparePart(ClientId client_id, const std::string &channel_name,
   const ChannelMap::iterator channel =
       channels_.find(MakeIrcNameKey(channel_name));
   if (channel == channels_.end()) {
-    AddReply(
-        replies, client_id,
-        MakeNoSuchChannel(client.nickname, MakeReplyChannelName(channel_name)));
+    AddReply(replies, client_id,
+             MakeNoSuchChannel(MakeReplyTarget(client),
+                               MakeReplyChannelName(channel_name)));
     return;
   }
 
   if (!channel->second.HasMember(client_id)) {
     AddReply(replies, client_id,
-             MakeNotOnChannel(client.nickname, channel_name));
+             MakeNotOnChannel(MakeReplyTarget(client), channel_name));
     return;
   }
 
   if (std::find(parted.begin(), parted.end(), channel) != parted.end()) {
     if (channel->second.GetMembers().size() == 1)
       AddReply(replies, client_id,
-               MakeNoSuchChannel(client.nickname, channel_name));
+               MakeNoSuchChannel(MakeReplyTarget(client), channel_name));
     else
       AddReply(replies, client_id,
-               MakeNotOnChannel(client.nickname, channel_name));
+               MakeNotOnChannel(MakeReplyTarget(client), channel_name));
     return;
   }
   BuildPartReplies(client_id, channel->second, reason, replies);

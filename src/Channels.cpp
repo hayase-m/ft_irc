@@ -27,7 +27,7 @@ void AddName(std::vector<OutgoingMessage> &replies, ClientId client_id,
              const std::string &name) {
   const std::string::size_type separator = line.size() == header.size() ? 0 : 1;
   if (line.size() + separator + name.size() + kCrlfLength > kMaxLineLength) {
-    replies.push_back(OutgoingMessage(client_id, line));
+    AddReply(replies, client_id, line);
     line = header;
   }
   if (line.size() != header.size())
@@ -78,8 +78,7 @@ ConnectionAction Channels::HandleJoin(ClientId client_id,
       const std::string target =
           client->nickname.empty() ? "*" : client->nickname;
       if (message.params.empty() || message.params[0].empty()) {
-        replies.push_back(
-            OutgoingMessage(client_id, MakeNeedMoreParams(target, "JOIN")));
+        AddReply(replies, client_id, MakeNeedMoreParams(target, "JOIN"));
       } else {
         const std::string &names = message.params[0];
         joined.reserve(std::count(names.begin(), names.end(), ',') + 1);
@@ -110,9 +109,9 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
                            std::vector<ChannelMap::iterator> &joined) {
   if (!IsValidChannelName(name)) {
     const std::string rejected_name = MakeReplyName(name);
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 476 " + clients_.FindClient(client_id)->nickname +
-                       " " + rejected_name + " :Bad Channel Mask"));
+    AddReply(replies, client_id,
+             ":ircserv 476 " + clients_.FindClient(client_id)->nickname + " " +
+                 rejected_name + " :Bad Channel Mask");
     return;
   }
 
@@ -137,7 +136,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
                                 std::vector<OutgoingMessage> &replies) const {
   const ClientState &client = *clients_.FindClient(client_id);
   const std::string join = MakeClientMessage(client, "JOIN", channel.GetName());
-  replies.push_back(OutgoingMessage(client_id, join));
+  AddReply(replies, client_id, join);
 
   const std::string header =
       ":ircserv 353 " + client.nickname + " = " + channel.GetName() + " :";
@@ -148,17 +147,17 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
     const ClientState *member = clients_.FindClient(it->first);
     if (member == NULL || !member->registered)
       continue;
-    replies.push_back(OutgoingMessage(it->first, join));
+    AddReply(replies, it->first, join);
     AddName(replies, client_id, header, line,
             it->second == Channel::kOperator ? "@" + member->nickname
                                              : member->nickname);
   }
   AddName(replies, client_id, header, line,
           role == Channel::kOperator ? "@" + client.nickname : client.nickname);
-  replies.push_back(OutgoingMessage(client_id, line));
-  replies.push_back(OutgoingMessage(
-      client_id, ":ircserv 366 " + client.nickname + " " + channel.GetName() +
-                     " :End of NAMES list"));
+  AddReply(replies, client_id, line);
+  AddReply(replies, client_id,
+           ":ircserv 366 " + client.nickname + " " + channel.GetName() +
+               " :End of NAMES list");
 }
 
 void Channels::RemoveFromChannel(ClientId client_id,

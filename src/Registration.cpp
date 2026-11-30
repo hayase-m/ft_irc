@@ -4,6 +4,7 @@
 #include "Clients.hpp"
 #include "IrcMessage.hpp"
 #include "OutgoingMessage.hpp"
+#include "Replies.hpp"
 
 #include <cstddef>
 #include <new>
@@ -64,16 +65,14 @@ Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
 void Registration::HandlePass(ClientId client_id, ClientState &client,
                               const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies) {
-  const std::string target = client.nickname.empty() ? "*" : client.nickname;
+  const std::string target = MakeReplyTarget(client);
 
   if (client.registered) {
-    AddReply(replies, client_id,
-             ":ircserv 462 " + target + " :You may not reregister");
+    AddReply(replies, client_id, MakeAlreadyRegistred(target));
     return;
   }
   if (message.params.empty()) {
-    AddReply(replies, client_id,
-             ":ircserv 461 " + target + " PASS :Not enough parameters");
+    AddReply(replies, client_id, MakeNeedMoreParams(target, "PASS"));
     return;
   }
   client.has_connection_password = true;
@@ -83,11 +82,10 @@ void Registration::HandlePass(ClientId client_id, ClientState &client,
 void Registration::HandleNick(ClientId client_id, ClientState &client,
                               const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies) {
-  const std::string target = client.nickname.empty() ? "*" : client.nickname;
+  const std::string target = MakeReplyTarget(client);
 
   if (message.params.empty() || message.params[0].empty()) {
-    AddReply(replies, client_id,
-             ":ircserv 431 " + target + " :No nickname given");
+    AddReply(replies, client_id, MakeNoNicknameGiven(target));
     return;
   }
 
@@ -101,8 +99,7 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
     const std::string rejected_nickname = fits_parameter ? nickname : "*";
 
     AddReply(replies, client_id,
-             ":ircserv 432 " + target + " " + rejected_nickname +
-                 " :Erroneous nickname");
+             MakeErroneusNickname(target, rejected_nickname));
 
     return;
   }
@@ -111,9 +108,7 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
 
   if (clients_.FindClientIdByNickname(nickname, owner_id) &&
       owner_id != client_id) {
-    AddReply(replies, client_id,
-             ":ircserv 433 " + target + " " + nickname +
-                 " :Nickname is already in use");
+    AddReply(replies, client_id, MakeNicknameInUse(target, nickname));
     return;
   }
   client.nickname = nickname;
@@ -122,17 +117,15 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
 void Registration::HandleUser(ClientId client_id, ClientState &client,
                               const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies) {
-  const std::string target = client.nickname.empty() ? "*" : client.nickname;
+  const std::string target = MakeReplyTarget(client);
 
   if (client.registered) {
-    AddReply(replies, client_id,
-             ":ircserv 462 " + target + " :You may not reregister");
+    AddReply(replies, client_id, MakeAlreadyRegistred(target));
     return;
   }
 
   if (message.params.size() < 4 || message.params[0].empty()) {
-    AddReply(replies, client_id,
-             ":ircserv 461 " + target + " USER :Not enough parameters");
+    AddReply(replies, client_id, MakeNeedMoreParams(target, "USER"));
     return;
   }
 
@@ -151,15 +144,13 @@ Registration::TryCompleteRegistration(ClientId client_id, ClientState &client,
 
   if (!client.has_connection_password ||
       client.connection_password != server_password_) {
-    AddReply(replies, client_id,
-             ":ircserv 464 " + client.nickname + " :Password incorrect");
+    AddReply(replies, client_id, MakePasswdMismatch(client.nickname));
     AddReply(replies, client_id, "ERROR :Closing connection");
     return kCloseAfterFlush;
   }
   client.authenticated = true;
 
-  AddReply(replies, client_id,
-           ":ircserv 001 " + client.nickname + " :Welcome to the IRC network");
+  AddReply(replies, client_id, MakeWelcome(client.nickname));
   client.registered = true;
   return kKeepOpen;
 }

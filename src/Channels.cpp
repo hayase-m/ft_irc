@@ -4,6 +4,7 @@
 #include "IrcMessage.hpp"
 #include "IrcName.hpp"
 #include "OutgoingMessage.hpp"
+#include "Replies.hpp"
 
 #include <algorithm>
 #include <new>
@@ -33,22 +34,6 @@ void AddName(std::vector<OutgoingMessage> &replies, ClientId client_id,
   if (line.size() != header.size())
     line += ' ';
   line += name;
-}
-
-std::string MakeNeedMoreParams(const std::string &target,
-                               const std::string &command) {
-  return ":ircserv 461 " + target + " " + command + " :Not enough parameters";
-}
-
-std::string MakeNoSuchChannel(const std::string &target,
-                              const std::string &channel_name) {
-  return ":ircserv 403 " + target + " " + channel_name + " :No such channel";
-}
-
-std::string MakeNotOnChannel(const std::string &target,
-                             const std::string &channel_name) {
-  return ":ircserv 442 " + target + " " + channel_name +
-         " :You're not on that channel";
 }
 
 std::string MakeReplyChannelName(const std::string &name) {
@@ -86,8 +71,7 @@ ConnectionAction Channels::HandleJoin(ClientId client_id,
   try {
     const ClientState *client = clients_.FindClient(client_id);
     if (message.command == "JOIN" && client != NULL) {
-      const std::string target =
-          client->nickname.empty() ? "*" : client->nickname;
+      const std::string target = MakeReplyTarget(*client);
       if (message.params.empty() || message.params[0].empty()) {
         AddReply(replies, client_id, MakeNeedMoreParams(target, "JOIN"));
       } else {
@@ -121,8 +105,8 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
   if (!IsValidChannelName(name)) {
     const std::string rejected_name = MakeReplyChannelName(name);
     AddReply(replies, client_id,
-             ":ircserv 476 " + clients_.FindClient(client_id)->nickname + " " +
-                 rejected_name + " :Bad Channel Mask");
+             MakeBadChanMask(clients_.FindClient(client_id)->nickname,
+                             rejected_name));
     return;
   }
 
@@ -150,7 +134,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
   AddReply(replies, client_id, join);
 
   const std::string header =
-      ":ircserv 353 " + client.nickname + " = " + channel.GetName() + " :";
+      MakeNamReplyHeader(client.nickname, channel.GetName());
   std::string line = header;
   const Channel::Members &members = channel.GetMembers();
   for (Channel::Members::const_iterator it = members.begin();
@@ -167,8 +151,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
           role == Channel::kOperator ? "@" + client.nickname : client.nickname);
   AddReply(replies, client_id, line);
   AddReply(replies, client_id,
-           ":ircserv 366 " + client.nickname + " " + channel.GetName() +
-               " :End of NAMES list");
+           MakeEndOfNames(client.nickname, channel.GetName()));
 }
 
 ConnectionAction Channels::HandlePart(ClientId client_id,
@@ -177,8 +160,7 @@ ConnectionAction Channels::HandlePart(ClientId client_id,
   try {
     const ClientState *client = clients_.FindClient(client_id);
     if (message.command == "PART" && client != NULL) {
-      const std::string target =
-          client->nickname.empty() ? "*" : client->nickname;
+      const std::string target = MakeReplyTarget(*client);
       if (message.params.empty() || message.params[0].empty()) {
         AddReply(replies, client_id, MakeNeedMoreParams(target, "PART"));
       } else {

@@ -143,13 +143,13 @@ Registration::TryCompleteRegistration(ClientId client_id, ClientState &client,
 
   if (!client.has_connection_password ||
       client.connection_password != server_password_) {
-    AddReply(replies, client_id, MakePasswdMismatch(client.nickname));
+    AddReply(replies, client_id, MakePasswdMismatch(MakeReplyTarget(client)));
     AddReply(replies, client_id, "ERROR :Closing connection");
     return kCloseAfterFlush;
   }
   client.authenticated = true;
 
-  AddReply(replies, client_id, MakeWelcome(client.nickname));
+  AddReply(replies, client_id, MakeWelcome(MakeReplyTarget(client)));
   client.registered = true;
   return kKeepOpen;
 }

@@ -13,8 +13,6 @@
 
 namespace {
 
-const std::string::size_type kMaxChannelLength = 50;
-
 bool IsValidChannelName(const std::string &name) {
   return name.size() >= 2 && name.size() <= kMaxChannelLength &&
          (name[0] == '#' || name[0] == '&') &&

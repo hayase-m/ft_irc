@@ -5,5 +5,7 @@
 
 const std::string::size_type kMaxLineLength = 512;
 const std::string::size_type kCrlfLength = 2;
+const std::string::size_type kMaxNicknameLength = 9;
+const std::string::size_type kMaxChannelLength = 50;
 
 #endif

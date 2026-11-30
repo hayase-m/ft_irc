@@ -18,6 +18,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
+  AddCommand("PART", &IrcServer::HandlePart, true);
 }
 
 void IrcServer::AddCommand(const std::string &name, CommandHandler handler,
@@ -74,7 +75,8 @@ IrcServer::ProcessLine(ClientId client_id, const std::string &line,
   return (this->*command->handler)(client_id, message, outgoing_messages);
 }
 
-const IrcServer::Command *IrcServer::FindCommand(const std::string &name) const {
+const IrcServer::Command *
+IrcServer::FindCommand(const std::string &name) const {
   const CommandMap::const_iterator command = commands_.find(name);
 
   if (command == commands_.end())
@@ -93,6 +95,12 @@ ConnectionAction
 IrcServer::HandleJoin(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandleJoin(client_id, message, outgoing_messages);
+}
+
+ConnectionAction
+IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  return channels_.HandlePart(client_id, message, outgoing_messages);
 }
 
 void IrcServer::HandleDisconnected(ClientId client_id) {

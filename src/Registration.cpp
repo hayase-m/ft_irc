@@ -67,13 +67,13 @@ void Registration::HandlePass(ClientId client_id, ClientState &client,
   const std::string target = client.nickname.empty() ? "*" : client.nickname;
 
   if (client.registered) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 462 " + target + " :You may not reregister"));
+    AddReply(replies, client_id,
+             ":ircserv 462 " + target + " :You may not reregister");
     return;
   }
   if (message.params.empty()) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 461 " + target + " PASS :Not enough parameters"));
+    AddReply(replies, client_id,
+             ":ircserv 461 " + target + " PASS :Not enough parameters");
     return;
   }
   client.has_connection_password = true;
@@ -86,8 +86,8 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
   const std::string target = client.nickname.empty() ? "*" : client.nickname;
 
   if (message.params.empty() || message.params[0].empty()) {
-    replies.push_back(OutgoingMessage(client_id, ":ircserv 431 " + target +
-                                                     " :No nickname given"));
+    AddReply(replies, client_id,
+             ":ircserv 431 " + target + " :No nickname given");
     return;
   }
 
@@ -100,9 +100,9 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
         nickname.find('\0') == std::string::npos;
     const std::string rejected_nickname = fits_parameter ? nickname : "*";
 
-    replies.push_back(OutgoingMessage(client_id, ":ircserv 432 " + target +
-                                                     " " + rejected_nickname +
-                                                     " :Erroneous nickname"));
+    AddReply(replies, client_id,
+             ":ircserv 432 " + target + " " + rejected_nickname +
+                 " :Erroneous nickname");
 
     return;
   }
@@ -111,9 +111,9 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
 
   if (clients_.FindClientIdByNickname(nickname, owner_id) &&
       owner_id != client_id) {
-    replies.push_back(
-        OutgoingMessage(client_id, ":ircserv 433 " + target + " " + nickname +
-                                       " :Nickname is already in use"));
+    AddReply(replies, client_id,
+             ":ircserv 433 " + target + " " + nickname +
+                 " :Nickname is already in use");
     return;
   }
   client.nickname = nickname;
@@ -125,14 +125,14 @@ void Registration::HandleUser(ClientId client_id, ClientState &client,
   const std::string target = client.nickname.empty() ? "*" : client.nickname;
 
   if (client.registered) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 462 " + target + " :You may not reregister"));
+    AddReply(replies, client_id,
+             ":ircserv 462 " + target + " :You may not reregister");
     return;
   }
 
   if (message.params.size() < 4 || message.params[0].empty()) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 461 " + target + " USER :Not enough parameters"));
+    AddReply(replies, client_id,
+             ":ircserv 461 " + target + " USER :Not enough parameters");
     return;
   }
 
@@ -151,16 +151,15 @@ Registration::TryCompleteRegistration(ClientId client_id, ClientState &client,
 
   if (!client.has_connection_password ||
       client.connection_password != server_password_) {
-    replies.push_back(OutgoingMessage(
-        client_id, ":ircserv 464 " + client.nickname + " :Password incorrect"));
-    replies.push_back(OutgoingMessage(client_id, "ERROR :Closing connection"));
+    AddReply(replies, client_id,
+             ":ircserv 464 " + client.nickname + " :Password incorrect");
+    AddReply(replies, client_id, "ERROR :Closing connection");
     return kCloseAfterFlush;
   }
   client.authenticated = true;
 
-  replies.push_back(
-      OutgoingMessage(client_id, ":ircserv 001 " + client.nickname +
-                                     " :Welcome to the IRC network"));
+  AddReply(replies, client_id,
+           ":ircserv 001 " + client.nickname + " :Welcome to the IRC network");
   client.registered = true;
   return kKeepOpen;
 }

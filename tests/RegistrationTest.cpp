@@ -39,7 +39,8 @@ void TestAllOrders()
     do
     {
         Clients clients;
-        Registration registration("secret", clients);
+        Channels channels(clients);
+        Registration registration("secret", clients, channels);
         std::vector<OutgoingMessage> replies;
         assert(clients.AddClient(1));
 
@@ -64,7 +65,8 @@ void TestAllOrders()
 void TestErrorsAndRemoval()
 {
     Clients clients;
-    Registration registration("secret", clients);
+    Channels channels(clients);
+    Registration registration("secret", clients, channels);
     std::vector<OutgoingMessage> replies;
 
     assert(clients.AddClient(1));
@@ -110,7 +112,8 @@ void TestPasswordMismatchClosesAfterReply()
     for (int i = 0; i < 2; ++i)
     {
         Clients clients;
-        Registration registration("secret", clients);
+        Channels channels(clients);
+        Registration registration("secret", clients, channels);
         std::vector<OutgoingMessage> replies;
         assert(clients.AddClient(1));
 
@@ -131,7 +134,8 @@ void TestPasswordMismatchClosesAfterReply()
 void TestAllocationFailures()
 {
     Clients clients;
-    Registration registration("secret", clients);
+    Channels channels(clients);
+    Registration registration("secret", clients, channels);
     allocations_before_failure = 0;
     const bool added = clients.AddClient(1);
     allocations_before_failure = -1;

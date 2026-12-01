@@ -3,6 +3,7 @@
 #include "ClientState.hpp"
 #include "Clients.hpp"
 #include "IrcMessage.hpp"
+#include "IrcProtocol.hpp"
 #include "OutgoingMessage.hpp"
 #include "Replies.hpp"
 
@@ -13,8 +14,6 @@
 namespace {
 
 bool IsValidNickname(const std::string &nickname) {
-  const std::string::size_type kMaxNicknameLength = 9;
-
   if (nickname.empty() || nickname.size() > kMaxNicknameLength)
     return false;
 

@@ -19,6 +19,9 @@ public:
 
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
+  ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &replies);
+
   void BuildQuitReplies(ClientId client_id, const char *reason,
                         std::vector<OutgoingMessage> &replies) const;
   void RemoveClient(ClientId client_id);
@@ -36,6 +39,17 @@ private:
   void BuildJoinReplies(ClientId client_id, const Channel &channel,
                         Channel::Role role,
                         std::vector<OutgoingMessage> &replies) const;
+
+  void PreparePart(ClientId client_id, const std::string &channel_name,
+                   const std::string &reason,
+                   std::vector<OutgoingMessage> &replies,
+                   std::vector<ChannelMap::iterator> &parted);
+
+  void BuildPartReplies(ClientId client_id, const Channel &channel,
+                        const std::string &reason,
+                        std::vector<OutgoingMessage> &replies) const;
+
+  void RemoveFromChannel(ClientId client_id, ChannelMap::iterator channel);
 
   Channels(const Channels &other);
   Channels &operator=(const Channels &other);

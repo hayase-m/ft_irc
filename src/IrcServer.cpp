@@ -18,6 +18,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
+  AddCommand("PART", &IrcServer::HandlePart, true);
   AddCommand("QUIT", &IrcServer::HandleQuit, false);
 }
 
@@ -59,8 +60,8 @@ IrcServer::ProcessLine(ClientId client_id, const std::string &line,
 
   const std::string target = client->nickname.empty() ? "*" : client->nickname;
   if (!client->registered) {
-    outgoing_messages.push_back(OutgoingMessage(
-        client_id, ":ircserv 451 " + target + " :You have not registered"));
+    AddReply(outgoing_messages, client_id,
+             ":ircserv 451 " + target + " :You have not registered");
     return kKeepOpen;
   }
   if (command == NULL) {
@@ -68,15 +69,15 @@ IrcServer::ProcessLine(ClientId client_id, const std::string &line,
     const std::string suffix = " :Unknown command";
     const std::string::size_type max_command_length =
         kMaxLineLength - kCrlfLength - prefix.size() - suffix.size();
-    outgoing_messages.push_back(OutgoingMessage(
-        client_id,
-        prefix + message.command.substr(0, max_command_length) + suffix));
+    AddReply(outgoing_messages, client_id,
+             prefix + message.command.substr(0, max_command_length) + suffix);
     return kKeepOpen;
   }
   return (this->*command->handler)(client_id, message, outgoing_messages);
 }
 
-const IrcServer::Command *IrcServer::FindCommand(const std::string &name) const {
+const IrcServer::Command *
+IrcServer::FindCommand(const std::string &name) const {
   const CommandMap::const_iterator command = commands_.find(name);
 
   if (command == commands_.end())
@@ -98,14 +99,19 @@ IrcServer::HandleJoin(ClientId client_id, const IrcMessage &message,
 }
 
 ConnectionAction
+IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  return channels_.HandlePart(client_id, message, outgoing_messages);
+}
+
+ConnectionAction
 IrcServer::HandleQuit(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
   const char *reason = "Client Quit";
   if (!message.params.empty() && !message.params[0].empty())
     reason = message.params[0].c_str();
 
-  outgoing_messages.push_back(
-      OutgoingMessage(client_id, "ERROR :Closing connection"));
+  AddReply(outgoing_messages, client_id, "ERROR :Closing connection");
   RemoveClient(client_id, reason, outgoing_messages);
   return kCloseAfterFlush;
 }

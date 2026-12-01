@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <new>
-#include <utility>
 #include <set>
+#include <utility>
 
 namespace {
 
@@ -51,14 +51,14 @@ std::string MakeClientPrefix(const ClientState &client,
                             std::string::size_type suffix_length) {
   const std::string prefix = ":" + client.nickname + "!";
   const std::string host = "@ircserv";
-  const std::string::size_type max_username_length = 
-    kMaxLineLength - kCrlfLength - prefix.size() - host.size() - suffix_length;
-  const bool valid_username = 
-    client.username.size() <= max_username_length && 
-    client.username.find_first_of("@\r\n") == std::string::npos && 
-    client.username.find('\0') == std::string::npos;
-  const std::string &username = 
-    valid_username ? client.username : client.nickname;
+  const std::string::size_type max_username_length =
+      kMaxLineLength - kCrlfLength - prefix.size() - host.size() - suffix_length;
+  const bool valid_username =
+      client.username.size() <= max_username_length &&
+      client.username.find_first_of(" @\r\n") == std::string::npos &&
+      client.username.find('\0') == std::string::npos;
+  const std::string &username =
+      valid_username ? client.username : client.nickname;
   return prefix + username + host;
 }
 

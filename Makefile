@@ -17,7 +17,8 @@ SRCS = main.cpp \
        Channel.cpp \
        Channels.cpp \
        IrcServer.cpp \
-       OutgoingMessage.cpp
+       OutgoingMessage.cpp \
+       Replies.cpp
 
 SRCDIR = src
 OBJDIR = objs
@@ -43,7 +44,7 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 test-join: $(JOIN_TEST)
 	$(JOIN_TEST)
 
-$(JOIN_TEST): tests/JoinTest.cpp $(addprefix $(OBJDIR)/,IrcServer.o Channel.o Channels.o Registration.o Clients.o IrcMessage.o IrcName.o OutgoingMessage.o)
+$(JOIN_TEST): tests/JoinTest.cpp $(addprefix $(OBJDIR)/,IrcServer.o Channel.o Channels.o Registration.o Clients.o IrcMessage.o IrcName.o OutgoingMessage.o Replies.o)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
 
 clean:

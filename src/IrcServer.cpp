@@ -1,19 +1,15 @@
 #include "IrcServer.hpp"
 #include "ClientState.hpp"
 #include "IrcMessage.hpp"
+#include "Replies.hpp"
 
 #include <cstddef>
 #include <new>
 #include <utility>
 
-namespace {
-const std::string::size_type kMaxLineLength = 512;
-const std::string::size_type kCrlfLength = 2;
-} // namespace
-
 IrcServer::IrcServer(const std::string &password)
-    : clients_(), registration_(password, clients_), channels_(clients_),
-      commands_() {
+    : clients_(), channels_(clients_),
+      registration_(password, clients_, channels_), commands_() {
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
@@ -57,19 +53,14 @@ IrcServer::ProcessLine(ClientId client_id, const std::string &line,
   if (command != NULL && !command->requires_registration)
     return (this->*command->handler)(client_id, message, outgoing_messages);
 
-  const std::string target = client->nickname.empty() ? "*" : client->nickname;
+  const std::string target = MakeReplyTarget(*client);
   if (!client->registered) {
-    AddReply(outgoing_messages, client_id,
-             ":ircserv 451 " + target + " :You have not registered");
+    AddReply(outgoing_messages, client_id, MakeNotRegistered(target));
     return kKeepOpen;
   }
   if (command == NULL) {
-    const std::string prefix = ":ircserv 421 " + target + " ";
-    const std::string suffix = " :Unknown command";
-    const std::string::size_type max_command_length =
-        kMaxLineLength - kCrlfLength - prefix.size() - suffix.size();
     AddReply(outgoing_messages, client_id,
-             prefix + message.command.substr(0, max_command_length) + suffix);
+             MakeUnknownCommand(target, message.command));
     return kKeepOpen;
   }
   return (this->*command->handler)(client_id, message, outgoing_messages);

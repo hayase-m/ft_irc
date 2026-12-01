@@ -2,6 +2,7 @@
 #define OUTGOINGMESSAGE_HPP
 
 #include "ClientId.hpp"
+#include "ClientState.hpp"
 
 #include <string>
 #include <vector>
@@ -15,5 +16,9 @@ struct OutgoingMessage {
 
 void AddReply(std::vector<OutgoingMessage> &replies, ClientId client_id,
               const std::string &line);
+
+std::string MakeClientMessage(const ClientState &client,
+                              const std::string &command,
+                              const std::string &params);
 
 #endif

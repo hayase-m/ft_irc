@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <new>
+#include <set>
 #include <utility>
 
 namespace {
@@ -248,4 +249,47 @@ void Channels::RemoveFromChannel(ClientId client_id,
   channel->second.RemoveMember(client_id);
   if (channel->second.IsEmpty())
     channels_.erase(channel);
+}
+
+void Channels::BuildQuitReplies(ClientId client_id, const char *reason_prefix,
+                                const std::string *reason,
+                                std::vector<OutgoingMessage> &replies) const {
+  const ClientState *client = clients_.FindClient(client_id);
+  if (client == NULL || !client->registered)
+    return;
+
+  std::set<ClientId> recipients;
+  for (ChannelMap::const_iterator it = channels_.begin(); it != channels_.end();
+       ++it) {
+    if (!it->second.HasMember(client_id))
+      continue;
+
+    const Channel::Members &members = it->second.GetMembers();
+    for (Channel::Members::const_iterator member = members.begin();
+         member != members.end(); ++member) {
+      if (member->first != client_id)
+        recipients.insert(member->first);
+    }
+  }
+  if (recipients.empty())
+    return;
+
+  std::string line =
+      MakeClientMessage(*client, "QUIT", std::string(":") + reason_prefix);
+  if (reason != NULL) {
+    const std::string::size_type available =
+        kMaxLineLength - kCrlfLength - line.size();
+    line.append(*reason, 0, available);
+  }
+
+  for (std::set<ClientId>::const_iterator it = recipients.begin();
+       it != recipients.end(); ++it)
+    AddReply(replies, *it, line);
+}
+
+void Channels::RemoveClient(ClientId client_id) {
+  for (ChannelMap::iterator it = channels_.begin(); it != channels_.end();) {
+    ChannelMap::iterator channel = it++;
+    RemoveFromChannel(client_id, channel);
+  }
 }

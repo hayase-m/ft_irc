@@ -21,7 +21,8 @@ public:
   ConnectionAction HandleConnected(ClientId client_id);
   ConnectionAction HandleLine(ClientId client_id, const std::string &line,
                               std::vector<OutgoingMessage> &outgoing_messages);
-  void HandleDisconnected(ClientId client_id);
+  void HandleDisconnected(ClientId client_id,
+                          std::vector<OutgoingMessage> &outgoing_messages);
 
 private:
   typedef ConnectionAction (IrcServer::*CommandHandler)(
@@ -54,6 +55,11 @@ private:
                               std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages);
+  ConnectionAction HandleQuit(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &outgoing_messages);
+  void RemoveClient(ClientId client_id, const char *reason_prefix,
+                    const std::string *reason,
+                    std::vector<OutgoingMessage> &outgoing_messages);
 
   IrcServer(const IrcServer &other);
   IrcServer &operator=(const IrcServer &other);

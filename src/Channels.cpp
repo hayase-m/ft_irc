@@ -270,16 +270,16 @@ void Channels::RemoveFromChannel(ClientId client_id,
     channels_.erase(channel);
 }
 
-void Channels::BuildQuitReplies(
-    ClientId client_id, const char *reason,
-    std::vector<OutgoingMessage> &replies) const {
+void Channels::BuildQuitReplies(ClientId client_id, const char *reason_prefix,
+                                const std::string *reason,
+                                std::vector<OutgoingMessage> &replies) const {
   const ClientState *client = clients_.FindClient(client_id);
   if (client == NULL || !client->registered)
     return;
 
   std::set<ClientId> recipients;
-  for (ChannelMap::const_iterator it = channels_.begin();
-       it != channels_.end(); ++it) {
+  for (ChannelMap::const_iterator it = channels_.begin(); it != channels_.end();
+       ++it) {
     if (!it->second.HasMember(client_id))
       continue;
 
@@ -293,12 +293,13 @@ void Channels::BuildQuitReplies(
   if (recipients.empty())
     return;
 
-  std::string line = MakeClientMessage(*client, "QUIT", ":");
-  const std::string::size_type available =
-      kMaxLineLength - kCrlfLength - line.size();
-  const std::string::size_type reason_length =
-      std::char_traits<char>::length(reason);
-  line.append(reason, std::min(reason_length, available));
+  std::string line =
+      MakeClientMessage(*client, "QUIT", std::string(":") + reason_prefix);
+  if (reason != NULL) {
+    const std::string::size_type available =
+        kMaxLineLength - kCrlfLength - line.size();
+    line.append(*reason, 0, available);
+  }
 
   for (std::set<ClientId>::const_iterator it = recipients.begin();
        it != recipients.end(); ++it)

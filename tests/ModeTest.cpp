@@ -117,7 +117,7 @@ void TestLimitAndVacancies() {
   Send(server, 1, "MODE #room +l 2");
   ExpectReply(Send(server, 2, "JOIN #room"), 2,
               ":Hanako!guest@ircserv JOIN #room");
-  server.HandleDisconnected(2);
+  Send(server, 2, "PART #room");
   ExpectReply(Send(server, 4, "JOIN #room"), 4,
               ":Mika!guest@ircserv JOIN #room");
   Send(server, 1, "MODE #room -l");
@@ -140,7 +140,9 @@ void TestOperatorChangesAreChannelLocal() {
   ExpectNumeric(Send(server, 3, "MODE #room +l 4"), 3, "482");
   ExpectOnlyReply(Send(server, 1, "MODE #room +o Jiro"), 1,
                   ":ircserv 441 Taro Jiro #room :They aren't on that channel");
-  const Replies granted = Send(server, 1, "MODE #room +o hANAKO");
+  ExpectOnlyReply(Send(server, 1, "MODE #room +o Unknown"), 1,
+                  ":ircserv 401 Taro Unknown :No such nick/channel");
+  const Replies granted = Send(server, 1, "MODE #room o hANAKO");
   assert(granted.size() == 2);
   ExpectReply(granted, 2, ":Taro!guest@ircserv MODE #room +o Hanako");
   ExpectReply(Send(server, 2, "MODE #room +l 4"), 1,
@@ -166,12 +168,13 @@ void TestModeValidationAndCombinedChanges() {
   ExpectNumeric(Send(server, 1, "MODE"), 1, "461");
   ExpectNumeric(Send(server, 1, "MODE #missing"), 1, "403");
   ExpectNumeric(Send(server, 1, "MODE #room +kl secret"), 1, "461");
-  ExpectNumeric(Send(server, 1, "MODE #room +kz secret"), 1, "472");
-  ExpectNumeric(Send(server, 1, "MODE #room +l 0"), 1, "696");
+  ExpectOnlyReply(Send(server, 1, "MODE #room +l 0"), 1,
+                  ":ircserv 696 Taro #room l 0 :Invalid channel limit");
   ExpectNumeric(Send(server, 1, "MODE #room +l -1"), 1, "696");
   ExpectNumeric(Send(server, 1, "MODE #room +l 2x"), 1, "696");
   ExpectNumeric(Send(server, 1, "MODE #room +k first,second"), 1, "696");
-  ExpectNumeric(Send(server, 1, "MODE #room +k :with space"), 1, "696");
+  ExpectOnlyReply(Send(server, 1, "MODE #room +k :with space"), 1,
+                  ":ircserv 696 Taro #room k * :Invalid channel key");
   const std::string longest_key(23, 'x');
   ExpectNumeric(Send(server, 1, "MODE #room +k " + longest_key + "x"), 1,
                 "696");
@@ -182,18 +185,87 @@ void TestModeValidationAndCombinedChanges() {
   ExpectOnlyReply(Send(server, 1, "MODE #room"), 1,
                   ":ircserv 324 Taro #room +");
 
-  const Replies changed =
-      Send(server, 1, "MODE #room +kl " + longest_key + " " + maximum.str());
-  assert(changed.size() == 2);
+  ExpectOnlyReply(
+      Send(server, 1, "MODE #room +k " + longest_key + " +l " + maximum.str()),
+      1,
+      ":Taro!guest@ircserv MODE #room +kl " + longest_key + " " +
+          maximum.str());
   ExpectOnlyReply(Send(server, 1, "MODE #room"), 1,
                   ":ircserv 324 Taro #room +kl " + longest_key + " " +
                       maximum.str());
-  const Replies updated = Send(server, 1, "MODE #room -k+l 3");
-  assert(updated.size() == 2);
-  assert(updated[0].line == ":Taro!guest@ircserv MODE #room -k *");
-  assert(updated[1].line == ":Taro!guest@ircserv MODE #room +l 3");
+  ExpectOnlyReply(Send(server, 1, "MODE #room -k+l 3"), 1,
+                  ":Taro!guest@ircserv MODE #room -k+l * 3");
   ExpectOnlyReply(Send(server, 1, "MODE #room"), 1,
                   ":ircserv 324 Taro #room +l 3");
+
+  Send(server, 1, "MODE #room +k oldkey");
+  ExpectOnlyReply(Send(server, 1, "MODE #room -k+l oldkey 4"), 1,
+                  ":Taro!guest@ircserv MODE #room -k+l * 4");
+  Send(server, 1, "MODE #room +k +l");
+  ExpectOnlyReply(Send(server, 1, "MODE #room -k +l 5"), 1,
+                  ":Taro!guest@ircserv MODE #room -k+l * 5");
+  Send(server, 1, "MODE #room +k -signedkey");
+  ExpectOnlyReply(Send(server, 1, "MODE #room -k -signedkey"), 1,
+                  ":Taro!guest@ircserv MODE #room -k *");
+
+  const Replies partially_supported = Send(server, 1, "MODE #room +kz secret");
+  assert(partially_supported.size() == 2);
+  ExpectReply(partially_supported, 1,
+              ":ircserv 472 Taro z :is unknown mode char to me for #room");
+  ExpectReply(partially_supported, 1,
+              ":Taro!guest@ircserv MODE #room +k secret");
+  ExpectNumeric(Send(server, 1, "MODE #room +k newkey excess"), 1, "696");
+  ExpectOnlyReply(Send(server, 1, "MODE #room"), 1,
+                  ":ircserv 324 Taro #room +kl secret 5");
+}
+
+void TestUserModesAndEmptyBanList() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  ExpectOnlyReply(Send(server, 1, "MODE taro"), 1, ":ircserv 221 Taro +");
+  ExpectOnlyReply(Send(server, 1, "MODE taro +i"), 1,
+                  ":Taro!guest@ircserv MODE Taro +i");
+  ExpectOnlyReply(Send(server, 1, "MODE Taro"), 1, ":ircserv 221 Taro +i");
+  ExpectNumeric(Send(server, 2, "MODE Taro -i"), 2, "502");
+  ExpectNumeric(Send(server, 1, "MODE Taro +z"), 1, "501");
+  ExpectOnlyReply(Send(server, 1, "MODE Taro -i"), 1,
+                  ":Taro!guest@ircserv MODE Taro -i");
+  ExpectOnlyReply(Send(server, 1, "MODE Taro"), 1, ":ircserv 221 Taro +");
+
+  Send(server, 1, "JOIN #room");
+  Send(server, 2, "JOIN #room");
+  ExpectOnlyReply(Send(server, 2, "MODE #room b"), 2,
+                  ":ircserv 368 Hanako #room :End of channel ban list");
+  ExpectOnlyReply(Send(server, 1, "MODE #room +b"), 1,
+                  ":ircserv 368 Taro #room :End of channel ban list");
+}
+
+void TestModeNotificationsAreBounded() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room");
+  Send(server, 2, "JOIN #room");
+
+  assert(Send(server, 1, "MODE #room +").empty());
+  assert(Send(server, 2, "MODE #room +-").empty());
+  assert(Send(server, 1, "MODE #room -k").empty());
+  assert(Send(server, 1, "MODE #room +o Taro").empty());
+  std::string remove_limit = "MODE #room ";
+  for (std::size_t i = 0; i < 240; ++i)
+    remove_limit += "-l";
+  assert(Send(server, 1, remove_limit).empty());
+  Send(server, 1, "MODE #room +l 5");
+  const Replies removed = Send(server, 1, remove_limit);
+  assert(removed.size() == 2);
+  ExpectReply(removed, 1, ":Taro!guest@ircserv MODE #room -l");
+  ExpectReply(removed, 2, ":Taro!guest@ircserv MODE #room -l");
+
+  ExpectNumeric(Send(server, 1, "MODE #room +klol key 5 Hanako 6"), 1, "696");
+  ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
+                  ":ircserv 324 Hanako #room +");
+  ExpectNumeric(Send(server, 2, "MODE #room +l 4"), 2, "482");
 }
 
 void TestAllocationFailureRollsBackEveryMode() {
@@ -210,7 +282,9 @@ void TestAllocationFailureRollsBackEveryMode() {
     const ConnectionAction action = server.HandleLine(1, line, replies);
     allocations_before_failure = -1;
     if (action == kKeepOpen) {
-      assert(replies.size() == 6);
+      assert(replies.size() == 2);
+      ExpectReply(replies, 2,
+                  ":Taro!guest@ircserv MODE #room +klo secret 2 Hanako");
       ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
                       ":ircserv 324 Hanako #room +kl secret 2");
       ExpectReply(Send(server, 2, "MODE #room -l"), 1,
@@ -245,6 +319,8 @@ int main() {
   TestLimitAndVacancies();
   TestOperatorChangesAreChannelLocal();
   TestModeValidationAndCombinedChanges();
+  TestUserModesAndEmptyBanList();
+  TestModeNotificationsAreBounded();
   TestAllocationFailureRollsBackEveryMode();
   std::cout << "MODE tests passed" << std::endl;
 }

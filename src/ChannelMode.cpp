@@ -3,15 +3,13 @@
 #include "Clients.hpp"
 #include "IrcMessage.hpp"
 #include "IrcName.hpp"
+#include "IrcProtocol.hpp"
 #include "Replies.hpp"
 
 #include <algorithm>
 #include <limits>
 
 namespace {
-
-const std::string::size_type kMaxChannelKeyLength =
-    23; // RFC 2812 section 2.3.1
 
 struct ModeChange {
   ModeChange(char mode, bool adding)
@@ -25,6 +23,10 @@ struct ModeChange {
 };
 
 bool IsModeSign(char character) { return character == '+' || character == '-'; }
+
+bool StartsWithModeSign(const std::string &parameter) {
+  return !parameter.empty() && IsModeSign(parameter[0]);
+}
 
 bool RequiresModeArgument(char mode, bool adding) {
   return mode == 'o' || (adding && (mode == 'k' || mode == 'l'));
@@ -94,72 +96,129 @@ std::string DescribeModes(const Channel &channel, bool show_arguments) {
   return modes + arguments;
 }
 
+const ModeChange *FindPreviousChange(const std::vector<ModeChange> &changes,
+                                     const ModeChange &change) {
+  for (std::vector<ModeChange>::const_reverse_iterator it = changes.rbegin();
+       it != changes.rend(); ++it) {
+    if (it->mode == change.mode && it->member == change.member)
+      return &*it;
+  }
+  return NULL;
+}
+
+bool ChangesChannelMode(const Channel &channel, const ModeChange &change,
+                        const ModeChange *previous) {
+  if (change.mode == 'k')
+    return change.argument !=
+           (previous == NULL ? channel.GetKey() : previous->argument);
+  if (change.mode == 'l')
+    return change.limit !=
+           (previous == NULL ? channel.GetUserLimit() : previous->limit);
+  return change.adding != (previous == NULL ? channel.IsOperator(change.member)
+                                            : previous->adding);
+}
+
 std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
                                const std::string &target,
                                const IrcMessage &message,
-                               std::vector<ModeChange> &changes) {
+                               std::vector<ModeChange> &changes,
+                               char &unknown_mode) {
   const std::string &name = channel.GetName();
-  const std::string &modes = message.params[1];
-  if (modes.empty() || !IsModeSign(modes[0]))
-    return MakeNeedMoreParams(target, "MODE");
+  const std::vector<std::string> &params = message.params;
+  std::size_t index = 1;
+  std::size_t parameterized_changes = 0;
+  while (index < params.size()) {
+    const std::string &modes = params[index];
+    if (index != 1 && !StartsWithModeSign(modes))
+      return MakeInvalidModeParam(target, name, '*', modes,
+                                  "Unexpected MODE argument");
+    ++index;
+    std::size_t remaining = CountRequiredModeArguments(modes);
+    bool adding = true;
+    for (std::string::const_iterator it = modes.begin(); it != modes.end();
+         ++it) {
+      const char mode = *it;
+      if (IsModeSign(mode)) {
+        adding = mode == '+';
+        continue;
+      }
+      if (mode != 'k' && mode != 'l' && mode != 'o') {
+        if (unknown_mode == '\0')
+          unknown_mode = mode;
+        continue;
+      }
 
-  std::size_t remaining = CountRequiredModeArguments(modes);
-  std::size_t argument_index = 2;
-  bool adding = true;
-  for (std::string::const_iterator it = modes.begin(); it != modes.end();
-       ++it) {
-    const char mode = *it;
-    if (IsModeSign(mode)) {
-      adding = mode == '+';
-      continue;
-    }
-    if (mode != 'k' && mode != 'l' && mode != 'o')
-      return MakeUnknownMode(target, name, mode);
+      ModeChange change(mode, adding);
+      const bool needs_argument = RequiresModeArgument(mode, adding);
+      std::string argument;
+      if (needs_argument) {
+        if (index == params.size() || params[index].empty())
+          return MakeNeedMoreParams(target, "MODE");
+        argument = params[index++];
+        --remaining;
+      } else if (mode == 'k' && params.size() - index > remaining) {
+        // An optional old key must leave the remaining required arguments and
+        // the start of the next signed mode group intact.
+        const ModeChange *previous = FindPreviousChange(changes, change);
+        const std::string &key =
+            previous == NULL ? channel.GetKey() : previous->argument;
+        if (!StartsWithModeSign(params[index + remaining]) ||
+            (index + 1 == params.size() && params[index] == key))
+          argument = params[index++];
+      }
+      if ((needs_argument || mode == 'k') &&
+          ++parameterized_changes > kMaxModeParameterChanges)
+        return MakeInvalidModeParam(target, name, mode, argument,
+                                    "Too many parameterized mode changes");
 
-    ModeChange change(mode, adding);
-    std::string argument;
-    if (RequiresModeArgument(mode, adding)) {
-      if (argument_index == message.params.size() ||
-          message.params[argument_index].empty())
-        return MakeNeedMoreParams(target, "MODE");
-      argument = message.params[argument_index++];
-      --remaining;
-    } else if (mode == 'k' &&
-               message.params.size() - argument_index > remaining) {
-      // -k accepts an optional key. Leave required arguments for later modes.
-      ++argument_index;
+      if (mode == 'k' && adding) {
+        if (!IsValidChannelKey(argument))
+          return MakeInvalidModeParam(target, name, mode, argument,
+                                      "Invalid channel key");
+        change.argument.swap(argument);
+      } else if (mode == 'l' && adding) {
+        if (!ParseUserLimit(argument, change.limit))
+          return MakeInvalidModeParam(target, name, mode, argument,
+                                      "Invalid channel limit");
+        change.argument = FormatUserLimit(change.limit);
+      } else if (mode == 'o') {
+        if (!clients.FindClientIdByNickname(argument, change.member))
+          return MakeNoSuchNick(target, argument);
+        const ClientState &member = *clients.FindClient(change.member);
+        if (!member.registered)
+          return MakeNoSuchNick(target, argument);
+        if (!channel.HasMember(change.member))
+          return MakeUserNotInChannel(target, member.nickname, name);
+        change.argument = member.nickname;
+      }
+      if (ChangesChannelMode(channel, change,
+                             FindPreviousChange(changes, change)))
+        changes.push_back(change);
     }
-
-    if (mode == 'k' && adding) {
-      if (!IsValidChannelKey(argument))
-        return MakeInvalidModeParam(target, name, mode);
-      change.argument.swap(argument);
-    } else if (mode == 'l' && adding) {
-      if (!ParseUserLimit(argument, change.limit))
-        return MakeInvalidModeParam(target, name, mode);
-      change.argument = FormatUserLimit(change.limit);
-    } else if (mode == 'o') {
-      if (!clients.FindClientIdByNickname(argument, change.member) ||
-          !channel.HasMember(change.member))
-        return MakeUserNotInChannel(target, argument, name);
-      change.argument = clients.FindClient(change.member)->nickname;
-    }
-    changes.push_back(change);
   }
-  if (changes.empty())
-    return MakeNeedMoreParams(target, "MODE");
   return std::string();
 }
 
 std::string MakeModeNotice(const ClientState &client, const Channel &channel,
-                           const ModeChange &change) {
-  std::string params = channel.GetName() + (change.adding ? " +" : " -");
-  params += change.mode;
-  if (!change.argument.empty())
-    params += " " + change.argument;
-  else if (change.mode == 'k')
-    params += " *";
-  return MakeClientMessage(client, "MODE", params);
+                           const std::vector<ModeChange> &changes) {
+  std::string modes;
+  std::string arguments;
+  char previous_sign = '\0';
+  for (std::vector<ModeChange>::const_iterator it = changes.begin();
+       it != changes.end(); ++it) {
+    const char sign = it->adding ? '+' : '-';
+    if (sign != previous_sign) {
+      modes += sign;
+      previous_sign = sign;
+    }
+    modes += it->mode;
+    if (!it->argument.empty())
+      arguments += " " + it->argument;
+    else if (it->mode == 'k')
+      arguments += " *";
+  }
+  return MakeClientMessage(client, "MODE",
+                           channel.GetName() + " " + modes + arguments);
 }
 
 } // namespace
@@ -192,6 +251,15 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
                  DescribeModes(channel, channel.HasMember(client_id))));
     return kKeepOpen;
   }
+  if (message.params.size() == 2) {
+    const std::string &modes = message.params[1];
+    if (modes == "b" || modes == "+b") {
+      AddReply(replies, client_id, MakeEndOfBanList(target, channel.GetName()));
+      return kKeepOpen;
+    }
+    if (modes.find_first_not_of("+-") == std::string::npos)
+      return kKeepOpen;
+  }
   if (!channel.IsOperator(client_id)) {
     AddReply(replies, client_id,
              MakeChanOpPrivsNeeded(target, channel.GetName()));
@@ -199,18 +267,23 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
   }
 
   std::vector<ModeChange> changes;
-  const std::string error =
-      PrepareModeChanges(clients_, channel, target, message, changes);
+  char unknown_mode = '\0';
+  const std::string error = PrepareModeChanges(clients_, channel, target,
+                                               message, changes, unknown_mode);
   if (!error.empty()) {
     AddReply(replies, client_id, error);
     return kKeepOpen;
   }
+  if (unknown_mode != '\0')
+    AddReply(replies, client_id,
+             MakeUnknownMode(target, channel.GetName(), unknown_mode));
+  if (changes.empty())
+    return kKeepOpen;
 
   // Prepare all notifications before mutating state. The commit only swaps or
   // assigns existing values, so a failed allocation cannot leave half a MODE.
-  for (std::vector<ModeChange>::const_iterator it = changes.begin();
-       it != changes.end(); ++it)
-    BroadcastToChannel(channel, MakeModeNotice(*client, channel, *it), replies);
+  BroadcastToChannel(channel, MakeModeNotice(*client, channel, changes),
+                     replies);
 
   for (std::vector<ModeChange>::iterator it = changes.begin();
        it != changes.end(); ++it) {

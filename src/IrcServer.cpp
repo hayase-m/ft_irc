@@ -1,6 +1,7 @@
 #include "IrcServer.hpp"
 #include "ClientState.hpp"
 #include "IrcMessage.hpp"
+#include "IrcName.hpp"
 #include "Replies.hpp"
 
 #include <cstddef>
@@ -13,9 +14,9 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
+  AddCommand("MODE", &IrcServer::HandleMode, true);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
-  AddCommand("MODE", &IrcServer::HandleMode, true);
 }
 
 void IrcServer::AddCommand(const std::string &name, CommandHandler handler,
@@ -84,6 +85,56 @@ IrcServer::HandleRegistration(ClientId client_id, const IrcMessage &message,
 }
 
 ConnectionAction
+IrcServer::HandleMode(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  if (!message.params.empty() && !message.params[0].empty() &&
+      message.params[0][0] != '#' && message.params[0][0] != '&')
+    return HandleUserMode(client_id, message, outgoing_messages);
+  return channels_.HandleMode(client_id, message, outgoing_messages);
+}
+
+ConnectionAction
+IrcServer::HandleUserMode(ClientId client_id, const IrcMessage &message,
+                          std::vector<OutgoingMessage> &outgoing_messages) {
+  ClientState &client = *clients_.FindClient(client_id);
+  const std::string &nickname = client.nickname;
+  if (MakeIrcNameKey(message.params[0]) != MakeIrcNameKey(nickname)) {
+    AddReply(outgoing_messages, client_id, MakeUsersDontMatch(nickname));
+    return kKeepOpen;
+  }
+  if (message.params.size() == 1) {
+    AddReply(outgoing_messages, client_id,
+             MakeUserModeIs(nickname, client.invisible ? "+i" : "+"));
+    return kKeepOpen;
+  }
+
+  bool invisible = client.invisible;
+  bool unknown_mode = false;
+  for (std::size_t i = 1; i < message.params.size(); ++i) {
+    const std::string &modes = message.params[i];
+    bool adding = true;
+    for (std::string::const_iterator it = modes.begin(); it != modes.end();
+         ++it) {
+      if (*it == '+' || *it == '-')
+        adding = *it == '+';
+      else if (*it == 'i')
+        invisible = adding;
+      else
+        unknown_mode = true;
+    }
+  }
+  if (unknown_mode)
+    AddReply(outgoing_messages, client_id, MakeUnknownUserMode(nickname));
+  if (invisible != client.invisible) {
+    AddReply(outgoing_messages, client_id,
+             MakeClientMessage(client, "MODE",
+                               nickname + (invisible ? " +i" : " -i")));
+    client.invisible = invisible;
+  }
+  return kKeepOpen;
+}
+
+ConnectionAction
 IrcServer::HandleJoin(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandleJoin(client_id, message, outgoing_messages);
@@ -93,12 +144,6 @@ ConnectionAction
 IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandlePart(client_id, message, outgoing_messages);
-}
-
-ConnectionAction
-IrcServer::HandleMode(ClientId client_id, const IrcMessage &message,
-                     std::vector<OutgoingMessage> &outgoing_messages) {
-  return channels_.HandleMode(client_id, message, outgoing_messages);
 }
 
 void IrcServer::HandleDisconnected(ClientId client_id) {

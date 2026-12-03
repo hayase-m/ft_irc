@@ -20,6 +20,9 @@ public:
 
   void CollectChannelPeers(ClientId client_id, std::set<ClientId> &peers) const;
 
+  ConnectionAction HandleMode(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &replies);
+
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
 
@@ -33,6 +36,7 @@ private:
   ChannelMap channels_;
 
   void JoinChannel(ClientId client_id, const std::string &name,
+                   const std::string &join_key,
                    std::vector<OutgoingMessage> &replies,
                    std::vector<ChannelMap::iterator> &joined);
 
@@ -48,6 +52,11 @@ private:
   void BuildPartReplies(ClientId client_id, const Channel &channel,
                         const std::string &reason,
                         std::vector<OutgoingMessage> &replies) const;
+
+  void BroadcastToChannel(const Channel &channel, const std::string &line,
+                          std::vector<OutgoingMessage> &replies) const;
+
+  static std::string MakeReplyChannelName(const std::string &name);
 
   void RemoveFromChannel(ClientId client_id, ChannelMap::iterator channel);
 

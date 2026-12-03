@@ -44,4 +44,27 @@ std::string MakePasswdMismatch(const std::string &target);
 std::string MakeBadChanMask(const std::string &target,
                             const std::string &channel_name);
 
+std::string MakeChannelModeIs(const std::string &target,
+                              const std::string &channel_name,
+                              const std::string &modes);
+
+std::string MakeUserNotInChannel(const std::string &target,
+                                 const std::string &nickname,
+                                 const std::string &channel_name);
+
+std::string MakeChannelIsFull(const std::string &target,
+                              const std::string &channel_name);
+
+std::string MakeUnknownMode(const std::string &target,
+                            const std::string &channel_name, char mode);
+
+std::string MakeBadChannelKey(const std::string &target,
+                              const std::string &channel_name);
+
+std::string MakeChanOpPrivsNeeded(const std::string &target,
+                                 const std::string &channel_name);
+
+std::string MakeInvalidModeParam(const std::string &target,
+                                 const std::string &channel_name, char mode);
+
 #endif

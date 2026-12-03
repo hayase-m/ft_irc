@@ -76,3 +76,51 @@ std::string MakeBadChanMask(const std::string &target,
                             const std::string &channel_name) {
   return ":ircserv 476 " + target + " " + channel_name + " :Bad Channel Mask";
 }
+
+std::string MakeChannelModeIs(const std::string &target,
+                              const std::string &channel_name,
+                              const std::string &modes) {
+  return ":ircserv 324 " + target + " " + channel_name + " " + modes;
+}
+
+std::string MakeUserNotInChannel(const std::string &target,
+                                 const std::string &nickname,
+                                 const std::string &channel_name) {
+  const bool valid_param =
+      !nickname.empty() && nickname.size() <= kMaxNicknameLength &&
+      nickname[0] != ':' &&
+      nickname.find_first_of(" \a\r\n") == std::string::npos;
+  return ":ircserv 441 " + target + " " + (valid_param ? nickname : "*") +
+         " " + channel_name + " :They aren't on that channel";
+}
+
+std::string MakeChannelIsFull(const std::string &target,
+                              const std::string &channel_name) {
+  return ":ircserv 471 " + target + " " + channel_name +
+         " :Cannot join channel (+l)";
+}
+
+std::string MakeUnknownMode(const std::string &target,
+                            const std::string &channel_name, char mode) {
+  const char parameter = mode > ' ' && mode <= '~' && mode != ':' ? mode : '*';
+  return ":ircserv 472 " + target + " " + parameter +
+         " :is unknown mode char to me for " + channel_name;
+}
+
+std::string MakeBadChannelKey(const std::string &target,
+                              const std::string &channel_name) {
+  return ":ircserv 475 " + target + " " + channel_name +
+         " :Cannot join channel (+k)";
+}
+
+std::string MakeChanOpPrivsNeeded(const std::string &target,
+                                 const std::string &channel_name) {
+  return ":ircserv 482 " + target + " " + channel_name +
+         " :You're not channel operator";
+}
+
+std::string MakeInvalidModeParam(const std::string &target,
+                                 const std::string &channel_name, char mode) {
+  return ":ircserv 696 " + target + " " + channel_name + " " + mode +
+         " * :Invalid mode parameter";
+}

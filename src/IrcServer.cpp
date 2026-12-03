@@ -15,6 +15,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("USER", &IrcServer::HandleRegistration, false);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
+  AddCommand("MODE", &IrcServer::HandleMode, true);
 }
 
 void IrcServer::AddCommand(const std::string &name, CommandHandler handler,
@@ -92,6 +93,12 @@ ConnectionAction
 IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandlePart(client_id, message, outgoing_messages);
+}
+
+ConnectionAction
+IrcServer::HandleMode(ClientId client_id, const IrcMessage &message,
+                     std::vector<OutgoingMessage> &outgoing_messages) {
+  return channels_.HandleMode(client_id, message, outgoing_messages);
 }
 
 void IrcServer::HandleDisconnected(ClientId client_id) {

@@ -93,6 +93,8 @@ std::string DescribeModes(const Channel &channel, bool show_arguments) {
     if (show_arguments)
       arguments += " " + FormatUserLimit(channel.GetUserLimit());
   }
+  if (channel.IsTopicRestricted())
+    modes += 't';
   return modes + arguments;
 }
 
@@ -127,6 +129,7 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
   const std::vector<std::string> &params = message.params;
   std::size_t index = 1;
   std::size_t parameterized_changes = 0;
+  bool topic_restricted = channel.IsTopicRestricted();
   while (index < params.size()) {
     const std::string &modes = params[index];
     if (index != 1 && !StartsWithModeSign(modes))
@@ -140,6 +143,10 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
       const char mode = *it;
       if (IsModeSign(mode)) {
         adding = mode == '+';
+        continue;
+      }
+      if (mode == 't') {
+        topic_restricted = adding;
         continue;
       }
       if (mode != 'k' && mode != 'l' && mode != 'o') {
@@ -196,6 +203,9 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
         changes.push_back(change);
     }
   }
+  // A command can flip the flag repeatedly. Announce its final value once.
+  if (topic_restricted != channel.IsTopicRestricted())
+    changes.push_back(ModeChange('t', topic_restricted));
   return std::string();
 }
 
@@ -291,6 +301,8 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
       channel.SwapKey(it->argument);
     else if (it->mode == 'l')
       channel.SetUserLimit(it->limit);
+    else if (it->mode == 't')
+      channel.SetTopicRestricted(it->adding);
     else
       channel.SetMemberRole(it->member,
                             it->adding ? Channel::kOperator : Channel::kMember);

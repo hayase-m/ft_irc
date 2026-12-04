@@ -50,6 +50,12 @@ std::string MakeChannelModeIs(const std::string &target,
 
 std::string MakeUserModeIs(const std::string &target, const std::string &modes);
 
+std::string MakeNoTopic(const std::string &target,
+                        const std::string &channel_name);
+
+std::string MakeTopic(const std::string &target, const std::string &channel_name,
+                      const std::string &topic);
+
 std::string MakeNoSuchNick(const std::string &target,
                            const std::string &nickname);
 

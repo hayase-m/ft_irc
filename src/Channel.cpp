@@ -2,7 +2,8 @@
 
 #include <utility>
 
-Channel::Channel(const std::string &name) : name_(name), user_limit_(0) {}
+Channel::Channel(const std::string &name)
+    : name_(name), invite_only_(false), user_limit_(0) {}
 
 const std::string &Channel::GetName() const { return name_; }
 
@@ -30,6 +31,22 @@ void Channel::SetMemberRole(ClientId client_id, Role role) {
 void Channel::RemoveMember(ClientId client_id) { members_.erase(client_id); }
 
 bool Channel::IsEmpty() const { return members_.empty(); }
+
+bool Channel::IsInviteOnly() const { return invite_only_; }
+
+void Channel::SetInviteOnly(bool invite_only) { invite_only_ = invite_only; }
+
+bool Channel::HasInvitation(ClientId client_id) const {
+  return invitations_.find(client_id) != invitations_.end();
+}
+
+void Channel::AddInvitation(ClientId client_id) {
+  invitations_.insert(client_id);
+}
+
+void Channel::RemoveInvitation(ClientId client_id) {
+  invitations_.erase(client_id);
+}
 
 const std::string &Channel::GetKey() const { return key_; }
 

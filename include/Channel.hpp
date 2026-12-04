@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <map>
+#include <set>
 #include <string>
 
 class Channel {
@@ -23,6 +24,12 @@ public:
   void RemoveMember(ClientId client_id);
   bool IsEmpty() const;
 
+  bool IsInviteOnly() const;
+  void SetInviteOnly(bool invite_only);
+  bool HasInvitation(ClientId client_id) const;
+  void AddInvitation(ClientId client_id);
+  void RemoveInvitation(ClientId client_id);
+
   const std::string &GetKey() const;
   void SwapKey(std::string &key);
   std::size_t GetUserLimit() const;
@@ -31,6 +38,8 @@ public:
 private:
   std::string name_;
   Members members_;
+  std::set<ClientId> invitations_;
+  bool invite_only_;
   std::string key_;
   std::size_t user_limit_;
 };

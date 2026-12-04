@@ -50,6 +50,9 @@ private:
   ConnectionAction
   HandleRegistration(ClientId client_id, const IrcMessage &message,
                      std::vector<OutgoingMessage> &outgoing_messages);
+  ConnectionAction
+  HandleInvite(ClientId client_id, const IrcMessage &message,
+               std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction HandleMode(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction

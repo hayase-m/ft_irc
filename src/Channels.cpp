@@ -79,6 +79,69 @@ void Channels::CollectChannelPeers(ClientId client_id,
   }
 }
 
+void Channels::RemoveInvitations(ClientId client_id) {
+  for (ChannelMap::iterator it = channels_.begin(); it != channels_.end(); ++it)
+    it->second.RemoveInvitation(client_id);
+}
+
+ConnectionAction Channels::HandleInvite(ClientId client_id,
+                                        const IrcMessage &message,
+                                        std::vector<OutgoingMessage> &replies) {
+  const ClientState *inviter = clients_.FindClient(client_id);
+  if (inviter == NULL)
+    return kKeepOpen;
+
+  const std::string target = MakeReplyTarget(*inviter);
+  if (message.params.size() < 2 || message.params[0].empty() ||
+      message.params[1].empty()) {
+    AddReply(replies, client_id, MakeNeedMoreParams(target, "INVITE"));
+    return kKeepOpen;
+  }
+
+  const std::string &name = message.params[1];
+  const ChannelMap::iterator found = channels_.find(MakeIrcNameKey(name));
+  if (found == channels_.end()) {
+    AddReply(replies, client_id,
+             MakeNoSuchChannel(target, MakeReplyChannelName(name)));
+    return kKeepOpen;
+  }
+
+  Channel &channel = found->second;
+  const std::string &channel_name = channel.GetName();
+  if (!channel.HasMember(client_id)) {
+    AddReply(replies, client_id, MakeNotOnChannel(target, channel_name));
+    return kKeepOpen;
+  }
+  if (channel.IsInviteOnly() && !channel.IsOperator(client_id)) {
+    AddReply(replies, client_id, MakeChanOpPrivsNeeded(target, channel_name));
+    return kKeepOpen;
+  }
+
+  const std::string &nickname = message.params[0];
+  ClientId invitee_id;
+  const ClientState *invitee =
+      clients_.FindClientIdByNickname(nickname, invitee_id)
+          ? clients_.FindClient(invitee_id)
+          : NULL;
+  if (invitee == NULL || !invitee->registered) {
+    AddReply(replies, client_id, MakeNoSuchNick(target, nickname));
+    return kKeepOpen;
+  }
+  if (channel.HasMember(invitee_id)) {
+    AddReply(replies, client_id,
+             MakeUserOnChannel(target, invitee->nickname, channel_name));
+    return kKeepOpen;
+  }
+
+  AddReply(replies, client_id,
+           MakeInviting(target, invitee->nickname, channel_name));
+  AddReply(replies, invitee_id,
+           MakeClientMessage(*inviter, "INVITE",
+                             invitee->nickname + " " + channel_name));
+  channel.AddInvitation(invitee_id);
+  return kKeepOpen;
+}
+
 ConnectionAction Channels::HandleJoin(ClientId client_id,
                                       const IrcMessage &message,
                                       std::vector<OutgoingMessage> &replies) {
@@ -122,6 +185,10 @@ ConnectionAction Channels::HandleJoin(ClientId client_id,
     }
     return kCloseNow;
   }
+  // A later JOIN in the same command can roll back earlier memberships.
+  for (std::vector<ChannelMap::iterator>::const_iterator it = joined.begin();
+       it != joined.end(); ++it)
+    (*it)->second.RemoveInvitation(client_id);
   return kKeepOpen;
 }
 
@@ -148,6 +215,13 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
     Channel &existing = channel->second;
     if (existing.HasMember(client_id))
       return;
+    if (existing.IsInviteOnly() && !existing.HasInvitation(client_id)) {
+      AddReply(replies, client_id,
+               MakeInviteOnlyChannel(
+                   MakeReplyTarget(*clients_.FindClient(client_id)),
+                   existing.GetName()));
+      return;
+    }
     if (!existing.GetKey().empty() && existing.GetKey() != join_key) {
       AddReply(replies, client_id,
                MakeBadChannelKey(

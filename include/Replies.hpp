@@ -53,6 +53,13 @@ std::string MakeUserModeIs(const std::string &target, const std::string &modes);
 std::string MakeNoSuchNick(const std::string &target,
                            const std::string &nickname);
 
+std::string MakeInviting(const std::string &target, const std::string &nickname,
+                         const std::string &channel_name);
+
+std::string MakeUserOnChannel(const std::string &target,
+                              const std::string &nickname,
+                              const std::string &channel_name);
+
 std::string MakeUserNotInChannel(const std::string &target,
                                  const std::string &nickname,
                                  const std::string &channel_name);
@@ -68,6 +75,9 @@ std::string MakeUnknownMode(const std::string &target,
 
 std::string MakeBadChannelKey(const std::string &target,
                               const std::string &channel_name);
+
+std::string MakeInviteOnlyChannel(const std::string &target,
+                                  const std::string &channel_name);
 
 std::string MakeChanOpPrivsNeeded(const std::string &target,
                                  const std::string &channel_name);

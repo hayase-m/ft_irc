@@ -83,6 +83,8 @@ std::string FormatUserLimit(std::size_t limit) {
 std::string DescribeModes(const Channel &channel, bool show_arguments) {
   std::string modes = "+";
   std::string arguments;
+  if (channel.IsInviteOnly())
+    modes += 'i';
   if (!channel.GetKey().empty()) {
     modes += 'k';
     if (show_arguments)
@@ -127,6 +129,7 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
   const std::vector<std::string> &params = message.params;
   std::size_t index = 1;
   std::size_t parameterized_changes = 0;
+  bool invite_only = channel.IsInviteOnly();
   while (index < params.size()) {
     const std::string &modes = params[index];
     if (index != 1 && !StartsWithModeSign(modes))
@@ -140,6 +143,10 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
       const char mode = *it;
       if (IsModeSign(mode)) {
         adding = mode == '+';
+        continue;
+      }
+      if (mode == 'i') {
+        invite_only = adding;
         continue;
       }
       if (mode != 'k' && mode != 'l' && mode != 'o') {
@@ -196,6 +203,8 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
         changes.push_back(change);
     }
   }
+  if (invite_only != channel.IsInviteOnly())
+    changes.push_back(ModeChange('i', invite_only));
   return std::string();
 }
 
@@ -291,6 +300,8 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
       channel.SwapKey(it->argument);
     else if (it->mode == 'l')
       channel.SetUserLimit(it->limit);
+    else if (it->mode == 'i')
+      channel.SetInviteOnly(it->adding);
     else
       channel.SetMemberRole(it->member,
                             it->adding ? Channel::kOperator : Channel::kMember);

@@ -19,6 +19,10 @@ public:
   explicit Channels(const Clients &clients);
 
   void CollectChannelPeers(ClientId client_id, std::set<ClientId> &peers) const;
+  void RemoveInvitations(ClientId client_id);
+
+  ConnectionAction HandleInvite(ClientId client_id, const IrcMessage &message,
+                                std::vector<OutgoingMessage> &replies);
 
   ConnectionAction HandleMode(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);

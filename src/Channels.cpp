@@ -270,16 +270,15 @@ void Channels::RemoveFromChannel(ClientId client_id,
     channels_.erase(channel);
 }
 
-void Channels::BuildQuitReplies(
-    ClientId client_id, const char *reason,
-    std::vector<OutgoingMessage> &replies) const {
+void Channels::BuildQuitReplies(ClientId client_id, const char *reason,
+                                std::vector<OutgoingMessage> &replies) const {
   const ClientState *client = clients_.FindClient(client_id);
   if (client == NULL || !client->registered)
     return;
 
   std::set<ClientId> recipients;
-  for (ChannelMap::const_iterator it = channels_.begin();
-       it != channels_.end(); ++it) {
+  for (ChannelMap::const_iterator it = channels_.begin(); it != channels_.end();
+       ++it) {
     if (!it->second.HasMember(client_id))
       continue;
 

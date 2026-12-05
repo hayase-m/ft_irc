@@ -23,7 +23,7 @@ void Register(IrcServer &server, ClientId client_id,
   assert(server.HandleConnected(client_id) == kKeepOpen);
 
   const std::string commands[] = {"PASS secret", "NICK " + nickname,
-                                   "USER guest 0 * :Guest"};
+                                  "USER guest 0 * :Guest"};
   for (std::size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
     std::vector<OutgoingMessage> replies;
     SendLine(server, client_id, commands[i], replies);
@@ -79,8 +79,7 @@ void TestMembersAndOperatorsAreScopedToEachChannel() {
   ExpectReply(replies[6], 2, ":ircserv 366 Hanako #second :End of NAMES list");
   assert(SendJoin(server, 2, "JOIN #room").empty());
 
-  const std::vector<OutgoingMessage> next =
-      SendJoin(server, 3, "JOIN #room");
+  const std::vector<OutgoingMessage> next = SendJoin(server, 3, "JOIN #room");
   assert(next.size() == 5);
   ExpectReply(next[3], 3, ":ircserv 353 Jiro = #room :@Taro Hanako Jiro");
 }
@@ -90,8 +89,7 @@ void TestRejectedRequestsAndChannelLength() {
   Register(server, 1, "Taro");
   assert(server.HandleConnected(2) == kKeepOpen);
 
-  std::vector<OutgoingMessage> replies =
-      SendJoin(server, 2, "JOIN #room");
+  std::vector<OutgoingMessage> replies = SendJoin(server, 2, "JOIN #room");
   assert(replies.size() == 1);
   ExpectReply(replies[0], 2, ":ircserv 451 * :You have not registered");
 

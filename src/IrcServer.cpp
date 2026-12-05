@@ -15,6 +15,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("USER", &IrcServer::HandleRegistration, false);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
+  AddCommand("QUIT", &IrcServer::HandleQuit, false);
 }
 
 void IrcServer::AddCommand(const std::string &name, CommandHandler handler,
@@ -94,6 +95,38 @@ IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
   return channels_.HandlePart(client_id, message, outgoing_messages);
 }
 
-void IrcServer::HandleDisconnected(ClientId client_id) {
+ConnectionAction
+IrcServer::HandleQuit(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  const char *reason = "Client Quit";
+  if (!message.params.empty() && !message.params[0].empty())
+    reason = message.params[0].c_str();
+
+  AddReply(outgoing_messages, client_id, "ERROR :Closing connection");
+  RemoveClient(client_id, reason, outgoing_messages);
+  return kCloseAfterFlush;
+}
+
+void IrcServer::HandleDisconnected(
+    ClientId client_id, std::vector<OutgoingMessage> &outgoing_messages) {
+  RemoveClient(client_id, "Connection closed", outgoing_messages);
+}
+
+void IrcServer::RemoveClient(
+    ClientId client_id, const char *reason,
+    std::vector<OutgoingMessage> &outgoing_messages) {
+  if (clients_.FindClient(client_id) == NULL)
+    return;
+
+  const std::vector<OutgoingMessage>::size_type initial_size =
+      outgoing_messages.size();
+  try {
+    channels_.BuildQuitReplies(client_id, reason, outgoing_messages);
+  } catch (const std::bad_alloc &) {
+    while (outgoing_messages.size() > initial_size)
+      outgoing_messages.pop_back();
+  }
+
+  channels_.RemoveClient(client_id);
   clients_.RemoveClient(client_id);
 }

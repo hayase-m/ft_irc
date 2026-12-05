@@ -22,10 +22,22 @@ unsigned short ParsePort(const std::string &text) {
   return static_cast<unsigned short>(port);
 }
 
+void QueueOutgoingMessages(
+    Transport &transport,
+    const std::vector<OutgoingMessage> &outgoing_messages) {
+  for (std::vector<OutgoingMessage>::const_iterator it =
+           outgoing_messages.begin();
+       it != outgoing_messages.end(); ++it)
+    transport.QueueClientLineToSend(it->client_id, it->line);
+}
+
 void HandleDisconnectedClients(Transport &transport, IrcServer &server) {
   ClientId client_id;
-  while (transport.PopDisconnectedClientId(client_id))
-    server.HandleDisconnected(client_id);
+  while (transport.PopDisconnectedClientId(client_id)) {
+    std::vector<OutgoingMessage> outgoing_messages;
+    server.HandleDisconnected(client_id, outgoing_messages);
+    QueueOutgoingMessages(transport, outgoing_messages);
+  }
 }
 
 void HandleEvent(Transport &transport, IrcServer &server,
@@ -47,10 +59,7 @@ void HandleEvent(Transport &transport, IrcServer &server,
       transport.Disconnect(event.client_id);
       return;
     }
-    for (std::vector<OutgoingMessage>::size_type i = 0;
-         i < outgoing_messages.size(); ++i)
-      transport.QueueClientLineToSend(outgoing_messages[i].client_id,
-                                      outgoing_messages[i].line);
+    QueueOutgoingMessages(transport, outgoing_messages);
     if (action == kCloseAfterFlush)
       transport.DisconnectAfterFlush(event.client_id);
   } catch (const std::bad_alloc &) {

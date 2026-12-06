@@ -23,7 +23,8 @@ unsigned short ParsePort(const std::string &text) {
 }
 
 void QueueOutgoingMessages(
-    Transport &transport, const std::vector<OutgoingMessage> &outgoing_messages) {
+    Transport &transport,
+    const std::vector<OutgoingMessage> &outgoing_messages) {
   for (std::vector<OutgoingMessage>::const_iterator it =
            outgoing_messages.begin();
        it != outgoing_messages.end(); ++it)

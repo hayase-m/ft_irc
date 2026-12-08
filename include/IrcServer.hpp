@@ -37,8 +37,8 @@ private:
   typedef std::map<std::string, Command> CommandMap;
 
   Clients clients_;
-  Registration registration_;
   Channels channels_;
+  Registration registration_;
   CommandMap commands_;
 
   void AddCommand(const std::string &name, CommandHandler handler,
@@ -57,8 +57,7 @@ private:
                               std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction HandleQuit(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages);
-  void RemoveClient(ClientId client_id, const char *reason_prefix,
-                    const std::string *reason,
+  void RemoveClient(ClientId client_id, const char *reason,
                     std::vector<OutgoingMessage> &outgoing_messages);
 
   IrcServer(const IrcServer &other);

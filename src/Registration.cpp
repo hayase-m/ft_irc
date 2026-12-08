@@ -1,9 +1,12 @@
 #include "Registration.hpp"
+#include "Channels.hpp"
 #include "ClientId.hpp"
 #include "ClientState.hpp"
 #include "Clients.hpp"
 #include "IrcMessage.hpp"
+#include "IrcProtocol.hpp"
 #include "OutgoingMessage.hpp"
+#include "Replies.hpp"
 
 #include <cstddef>
 #include <new>
@@ -12,8 +15,6 @@
 namespace {
 
 bool IsValidNickname(const std::string &nickname) {
-  const std::string::size_type kMaxNicknameLength = 9;
-
   if (nickname.empty() || nickname.size() > kMaxNicknameLength)
     return false;
 
@@ -28,8 +29,10 @@ bool IsValidNickname(const std::string &nickname) {
 }
 } // namespace
 
-Registration::Registration(const std::string &server_password, Clients &clients)
-    : server_password_(server_password), clients_(clients) {}
+Registration::Registration(const std::string &server_password, Clients &clients,
+                           const Channels &channels)
+    : server_password_(server_password), clients_(clients),
+      channels_(channels) {}
 
 ConnectionAction
 Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
@@ -39,8 +42,7 @@ Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
 
   if (client == NULL ||
       (message.command != "PASS" && message.command != "NICK" &&
-       message.command != "USER") ||
-      (message.command == "NICK" && client->registered)) {
+       message.command != "USER")) {
     replies.clear();
     return kKeepOpen;
   }
@@ -48,6 +50,8 @@ Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
   try {
     if (message.command == "PASS")
       HandlePass(client_id, *client, message, replies);
+    else if (message.command == "NICK" && client->registered)
+      HandleRegisteredNick(client_id, *client, message, replies);
     else if (message.command == "NICK")
       HandleNick(client_id, *client, message, replies);
     else
@@ -64,16 +68,14 @@ Registration::HandleMessage(ClientId client_id, const IrcMessage &message,
 void Registration::HandlePass(ClientId client_id, ClientState &client,
                               const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies) {
-  const std::string target = client.nickname.empty() ? "*" : client.nickname;
+  const std::string target = MakeReplyTarget(client);
 
   if (client.registered) {
-    AddReply(replies, client_id,
-             ":ircserv 462 " + target + " :You may not reregister");
+    AddReply(replies, client_id, MakeAlreadyRegistred(target));
     return;
   }
   if (message.params.empty()) {
-    AddReply(replies, client_id,
-             ":ircserv 461 " + target + " PASS :Not enough parameters");
+    AddReply(replies, client_id, MakeNeedMoreParams(target, "PASS"));
     return;
   }
   client.has_connection_password = true;
@@ -83,12 +85,42 @@ void Registration::HandlePass(ClientId client_id, ClientState &client,
 void Registration::HandleNick(ClientId client_id, ClientState &client,
                               const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies) {
-  const std::string target = client.nickname.empty() ? "*" : client.nickname;
+  if (!ValidateNickname(client_id, client, message, replies))
+    return;
+  client.nickname = message.params[0];
+}
+
+void Registration::HandleRegisteredNick(ClientId client_id, ClientState &client,
+                                        const IrcMessage &message,
+                                        std::vector<OutgoingMessage> &replies) {
+  if (!ValidateNickname(client_id, client, message, replies))
+    return;
+
+  const std::string &new_nickname = message.params[0];
+  if (client.nickname == new_nickname)
+    return;
+
+  std::string reply = MakeClientMessage(client, "NICK", ":" + new_nickname);
+
+  std::set<ClientId> peers;
+  peers.insert(client_id);
+  channels_.CollectChannelPeers(client_id, peers);
+
+  for (std::set<ClientId>::const_iterator it = peers.begin(); it != peers.end();
+       ++it)
+    AddReply(replies, *it, reply);
+
+  client.nickname = new_nickname;
+}
+
+bool Registration::ValidateNickname(
+    ClientId client_id, const ClientState &client, const IrcMessage &message,
+    std::vector<OutgoingMessage> &replies) const {
+  const std::string target = MakeReplyTarget(client);
 
   if (message.params.empty() || message.params[0].empty()) {
-    AddReply(replies, client_id,
-             ":ircserv 431 " + target + " :No nickname given");
-    return;
+    AddReply(replies, client_id, MakeNoNicknameGiven(target));
+    return false;
   }
 
   const std::string &nickname = message.params[0];
@@ -99,40 +131,32 @@ void Registration::HandleNick(ClientId client_id, ClientState &client,
         nickname.find_first_of(" ") == std::string::npos &&
         nickname.find('\0') == std::string::npos;
     const std::string rejected_nickname = fits_parameter ? nickname : "*";
-
     AddReply(replies, client_id,
-             ":ircserv 432 " + target + " " + rejected_nickname +
-                 " :Erroneous nickname");
-
-    return;
+             MakeErroneusNickname(target, rejected_nickname));
+    return false;
   }
 
   ClientId owner_id;
-
   if (clients_.FindClientIdByNickname(nickname, owner_id) &&
       owner_id != client_id) {
-    AddReply(replies, client_id,
-             ":ircserv 433 " + target + " " + nickname +
-                 " :Nickname is already in use");
-    return;
+    AddReply(replies, client_id, MakeNicknameInUse(target, nickname));
+    return false;
   }
-  client.nickname = nickname;
+  return true;
 }
 
 void Registration::HandleUser(ClientId client_id, ClientState &client,
                               const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies) {
-  const std::string target = client.nickname.empty() ? "*" : client.nickname;
+  const std::string target = MakeReplyTarget(client);
 
   if (client.registered) {
-    AddReply(replies, client_id,
-             ":ircserv 462 " + target + " :You may not reregister");
+    AddReply(replies, client_id, MakeAlreadyRegistred(target));
     return;
   }
 
   if (message.params.size() < 4 || message.params[0].empty()) {
-    AddReply(replies, client_id,
-             ":ircserv 461 " + target + " USER :Not enough parameters");
+    AddReply(replies, client_id, MakeNeedMoreParams(target, "USER"));
     return;
   }
 
@@ -151,15 +175,13 @@ Registration::TryCompleteRegistration(ClientId client_id, ClientState &client,
 
   if (!client.has_connection_password ||
       client.connection_password != server_password_) {
-    AddReply(replies, client_id,
-             ":ircserv 464 " + client.nickname + " :Password incorrect");
+    AddReply(replies, client_id, MakePasswdMismatch(MakeReplyTarget(client)));
     AddReply(replies, client_id, "ERROR :Closing connection");
     return kCloseAfterFlush;
   }
   client.authenticated = true;
 
-  AddReply(replies, client_id,
-           ":ircserv 001 " + client.nickname + " :Welcome to the IRC network");
+  AddReply(replies, client_id, MakeWelcome(MakeReplyTarget(client)));
   client.registered = true;
   return kKeepOpen;
 }

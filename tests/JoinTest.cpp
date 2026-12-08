@@ -290,6 +290,7 @@ void TestQuitReasonPrefixFitsWithLongUsername() {
 }
 
 void TestDisconnectCleansUpWhenNotificationAllocationFails() {
+  bool kept_partial_notification = false;
   for (int allocation = 0; allocation < 256; ++allocation) {
     IrcServer server("secret");
     Register(server, 1, "Taro");
@@ -306,13 +307,13 @@ void TestDisconnectCleansUpWhenNotificationAllocationFails() {
     server.HandleDisconnected(1, replies);
     allocations_before_failure = -1;
 
+    assert(replies.size() >= 1 && replies.size() <= 3);
     const bool notified = replies.size() == 3;
-    if (notified) {
+    if (replies.size() >= 2)
       ExpectReply(replies[1], 2, ":Taro!guest@ircserv QUIT :Connection closed");
+    if (notified)
       ExpectReply(replies[2], 3, ":Taro!guest@ircserv QUIT :Connection closed");
-    } else {
-      assert(replies.size() == 1);
-    }
+    kept_partial_notification = kept_partial_notification || replies.size() == 2;
     ExpectReply(replies[0], 2, "Queued reply");
 
     Register(server, 4, "Taro");
@@ -323,8 +324,10 @@ void TestDisconnectCleansUpWhenNotificationAllocationFails() {
     replies = SendJoin(server, 4, "JOIN #room");
     assert(replies.size() == 5);
     ExpectReply(replies[3], 4, ":ircserv 353 Taro = #room :@Hanako Jiro Taro");
-    if (notified)
+    if (notified) {
+      assert(kept_partial_notification);
       return;
+    }
   }
   assert(false);
 }

@@ -1,19 +1,16 @@
 #include "IrcServer.hpp"
 #include "ClientState.hpp"
 #include "IrcMessage.hpp"
+#include "Replies.hpp"
+#include "IrcProtocol.hpp"
 
 #include <cstddef>
 #include <new>
 #include <utility>
 
-namespace {
-const std::string::size_type kMaxLineLength = 512;
-const std::string::size_type kCrlfLength = 2;
-} // namespace
-
 IrcServer::IrcServer(const std::string &password)
-    : clients_(), registration_(password, clients_), channels_(clients_),
-      commands_() {
+    : clients_(), channels_(clients_),
+      registration_(password, clients_, channels_), commands_() {
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
@@ -58,19 +55,14 @@ IrcServer::ProcessLine(ClientId client_id, const std::string &line,
   if (command != NULL && !command->requires_registration)
     return (this->*command->handler)(client_id, message, outgoing_messages);
 
-  const std::string target = client->nickname.empty() ? "*" : client->nickname;
+  const std::string target = MakeReplyTarget(*client);
   if (!client->registered) {
-    AddReply(outgoing_messages, client_id,
-             ":ircserv 451 " + target + " :You have not registered");
+    AddReply(outgoing_messages, client_id, MakeNotRegistered(target));
     return kKeepOpen;
   }
   if (command == NULL) {
-    const std::string prefix = ":ircserv 421 " + target + " ";
-    const std::string suffix = " :Unknown command";
-    const std::string::size_type max_command_length =
-        kMaxLineLength - kCrlfLength - prefix.size() - suffix.size();
     AddReply(outgoing_messages, client_id,
-             prefix + message.command.substr(0, max_command_length) + suffix);
+             MakeUnknownCommand(target, message.command));
     return kKeepOpen;
   }
   return (this->*command->handler)(client_id, message, outgoing_messages);
@@ -107,35 +99,28 @@ IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
 ConnectionAction
 IrcServer::HandleQuit(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
-  const std::string *reason =
-      message.params.empty() ? NULL : &message.params[0];
+  const std::string reason =
+      message.params.empty() ? "Quit" : kQuitReasonPrefix + message.params[0];
 
   AddReply(outgoing_messages, client_id, "ERROR :Closing connection");
-  RemoveClient(client_id, reason == NULL ? "Quit" : "Quit: ", reason,
-               outgoing_messages);
+  RemoveClient(client_id, reason.c_str(), outgoing_messages);
   return kCloseAfterFlush;
 }
 
 void IrcServer::HandleDisconnected(
     ClientId client_id, std::vector<OutgoingMessage> &outgoing_messages) {
-  RemoveClient(client_id, "Connection closed", NULL, outgoing_messages);
+  RemoveClient(client_id, "Connection closed", outgoing_messages);
 }
 
-void IrcServer::RemoveClient(ClientId client_id, const char *reason_prefix,
-                             const std::string *reason,
+void IrcServer::RemoveClient(ClientId client_id, const char *reason,
                              std::vector<OutgoingMessage> &outgoing_messages) {
   if (clients_.FindClient(client_id) == NULL)
     return;
 
-  const std::vector<OutgoingMessage>::size_type initial_size =
-      outgoing_messages.size();
-
   try {
-    channels_.BuildQuitReplies(client_id, reason_prefix, reason,
-                               outgoing_messages);
+    channels_.BuildQuitReplies(client_id, reason, outgoing_messages);
   } catch (const std::bad_alloc &) {
-    while (outgoing_messages.size() > initial_size)
-      outgoing_messages.pop_back();
+    // Keep completed notifications and still clear the departing client.
   }
 
   channels_.RemoveClient(client_id);

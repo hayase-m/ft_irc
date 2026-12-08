@@ -34,9 +34,13 @@ void QueueOutgoingMessages(
 void HandleDisconnectedClients(Transport &transport, IrcServer &server) {
   ClientId client_id;
   while (transport.PopDisconnectedClientId(client_id)) {
-    std::vector<OutgoingMessage> outgoing_messages;
-    server.HandleDisconnected(client_id, outgoing_messages);
-    QueueOutgoingMessages(transport, outgoing_messages);
+    try {
+      std::vector<OutgoingMessage> outgoing_messages;
+      server.HandleDisconnected(client_id, outgoing_messages);
+      QueueOutgoingMessages(transport, outgoing_messages);
+    } catch (const std::bad_alloc &) {
+      // Continue processing the remaining disconnect events.
+    }
   }
 }
 

@@ -7,6 +7,7 @@
 #include "OutgoingMessage.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,13 +18,14 @@ class Channels {
 public:
   explicit Channels(const Clients &clients);
 
+  void CollectChannelPeers(ClientId client_id, std::set<ClientId> &peers) const;
+
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
   ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
 
-  void BuildQuitReplies(ClientId client_id, const char *reason_prefix,
-                        const std::string *reason,
+  void BuildQuitReplies(ClientId client_id, const char *reason,
                         std::vector<OutgoingMessage> &replies) const;
   void RemoveClient(ClientId client_id);
 

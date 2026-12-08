@@ -15,6 +15,9 @@ std::string MakeNamReplyHeader(const std::string &target,
 std::string MakeEndOfNames(const std::string &target,
                            const std::string &channel_name);
 
+std::string MakeNoSuchNick(const std::string &target,
+                           const std::string &nickname);
+
 std::string MakeNoSuchChannel(const std::string &target,
                               const std::string &channel_name);
 
@@ -28,6 +31,10 @@ std::string MakeErroneusNickname(const std::string &target,
 
 std::string MakeNicknameInUse(const std::string &target,
                               const std::string &nickname);
+
+std::string MakeUserNotInChannel(const std::string &target,
+                                 const std::string &nickname,
+                                 const std::string &channel_name);
 
 std::string MakeNotOnChannel(const std::string &target,
                              const std::string &channel_name);
@@ -43,5 +50,8 @@ std::string MakePasswdMismatch(const std::string &target);
 
 std::string MakeBadChanMask(const std::string &target,
                             const std::string &channel_name);
+
+std::string MakeChanOpPrivsNeeded(const std::string &target,
+                                 const std::string &channel_name);
 
 #endif

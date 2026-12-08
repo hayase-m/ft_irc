@@ -12,6 +12,11 @@ bool Channel::HasMember(ClientId client_id) const {
   return members_.find(client_id) != members_.end();
 }
 
+bool Channel::IsOperator(ClientId client_id) const {
+  const Members::const_iterator member = members_.find(client_id);
+  return member != members_.end() && member->second == kOperator;
+}
+
 bool Channel::AddMember(ClientId client_id, Role role) {
   return members_.insert(std::make_pair(client_id, role)).second;
 }

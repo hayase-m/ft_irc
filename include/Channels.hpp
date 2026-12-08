@@ -25,6 +25,8 @@ public:
 
   ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
+  ConnectionAction HandleKick(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &replies);
 
 private:
   typedef std::map<std::string, Channel> ChannelMap;
@@ -49,6 +51,13 @@ private:
                         const std::string &reason,
                         std::vector<OutgoingMessage> &replies) const;
 
+  void KickChannelMembers(ChannelMap::iterator channel, ClientId client_id,
+                          const IrcMessage &message,
+                          std::vector<OutgoingMessage> &replies);
+
+  void BroadcastToChannel(const Channel &channel, const std::string &line,
+                          std::vector<OutgoingMessage> &replies,
+                          const std::set<ClientId> *excluded) const;
   void RemoveFromChannel(ClientId client_id, ChannelMap::iterator channel);
 
   Channels(const Channels &other);

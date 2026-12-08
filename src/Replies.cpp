@@ -2,6 +2,22 @@
 #include "ClientState.hpp"
 #include "IrcProtocol.hpp"
 
+namespace {
+
+std::string MakeReplyParameter(const std::string &value,
+                               std::string::size_type max_length) {
+  if (value.empty() || value.size() > max_length || value[0] == ':')
+    return "*";
+  for (std::string::const_iterator it = value.begin(); it != value.end();
+       ++it) {
+    if (static_cast<unsigned char>(*it) <= ' ' || *it == '\x7f')
+      return "*";
+  }
+  return value;
+}
+
+} // namespace
+
 std::string MakeReplyTarget(const ClientState &client) {
   return client.nickname.empty() ? "*" : client.nickname;
 }
@@ -18,6 +34,13 @@ std::string MakeNamReplyHeader(const std::string &target,
 std::string MakeEndOfNames(const std::string &target,
                            const std::string &channel_name) {
   return ":ircserv 366 " + target + " " + channel_name + " :End of NAMES list";
+}
+
+std::string MakeNoSuchNick(const std::string &target,
+                           const std::string &nickname) {
+  return ":ircserv 401 " + target + " " +
+         MakeReplyParameter(nickname, kMaxNicknameLength) +
+         " :No such nick/channel";
 }
 
 std::string MakeNoSuchChannel(const std::string &target,
@@ -49,6 +72,14 @@ std::string MakeNicknameInUse(const std::string &target,
          " :Nickname is already in use";
 }
 
+std::string MakeUserNotInChannel(const std::string &target,
+                                 const std::string &nickname,
+                                 const std::string &channel_name) {
+  return ":ircserv 441 " + target + " " +
+         MakeReplyParameter(nickname, kMaxNicknameLength) + " " + channel_name +
+         " :They aren't on that channel";
+}
+
 std::string MakeNotOnChannel(const std::string &target,
                              const std::string &channel_name) {
   return ":ircserv 442 " + target + " " + channel_name +
@@ -75,4 +106,10 @@ std::string MakePasswdMismatch(const std::string &target) {
 std::string MakeBadChanMask(const std::string &target,
                             const std::string &channel_name) {
   return ":ircserv 476 " + target + " " + channel_name + " :Bad Channel Mask";
+}
+
+std::string MakeChanOpPrivsNeeded(const std::string &target,
+                                 const std::string &channel_name) {
+  return ":ircserv 482 " + target + " " + channel_name +
+         " :You're not channel operator";
 }

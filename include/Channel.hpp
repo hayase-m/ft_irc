@@ -16,6 +16,7 @@ public:
   const std::string &GetName() const;
   const Members &GetMembers() const;
   bool HasMember(ClientId client_id) const;
+  bool IsOperator(ClientId client_id) const;
   bool AddMember(ClientId client_id, Role role);
   void RemoveMember(ClientId client_id);
   bool IsEmpty() const;

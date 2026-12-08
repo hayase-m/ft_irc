@@ -118,6 +118,33 @@ bool ChangesChannelMode(const Channel &channel, const ModeChange &change,
                                             : previous->adding);
 }
 
+std::string ValidateModeChange(const Clients &clients, const Channel &channel,
+                               const std::string &target,
+                               std::string &argument, ModeChange &change) {
+  const std::string &name = channel.GetName();
+  if (change.mode == 'k' && change.adding) {
+    if (!IsValidChannelKey(argument))
+      return MakeInvalidModeParam(target, name, change.mode, argument,
+                                  "Invalid channel key");
+    change.argument.swap(argument);
+  } else if (change.mode == 'l' && change.adding) {
+    if (!ParseUserLimit(argument, change.limit))
+      return MakeInvalidModeParam(target, name, change.mode, argument,
+                                  "Invalid channel limit");
+    change.argument = FormatUserLimit(change.limit);
+  } else if (change.mode == 'o') {
+    if (!clients.FindClientIdByNickname(argument, change.member))
+      return MakeNoSuchNick(target, argument);
+    const ClientState &member = *clients.FindClient(change.member);
+    if (!member.registered)
+      return MakeNoSuchNick(target, argument);
+    if (!channel.HasMember(change.member))
+      return MakeUserNotInChannel(target, member.nickname, name);
+    change.argument = member.nickname;
+  }
+  return std::string();
+}
+
 std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
                                const std::string &target,
                                const IrcMessage &message,
@@ -127,12 +154,17 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
   const std::vector<std::string> &params = message.params;
   std::size_t index = 1;
   std::size_t parameterized_changes = 0;
+  // Keep the first validation error even when later modes are accepted.
+  std::string error;
   while (index < params.size()) {
-    const std::string &modes = params[index];
-    if (index != 1 && !StartsWithModeSign(modes))
-      return MakeInvalidModeParam(target, name, '*', modes,
-                                  "Unexpected MODE argument");
-    ++index;
+    const bool first_group = index == 1;
+    const std::string &modes = params[index++];
+    if (!first_group && !StartsWithModeSign(modes)) {
+      if (error.empty())
+        error = MakeInvalidModeParam(target, name, '*', modes,
+                                     "Unexpected MODE argument");
+      continue;
+    }
     std::size_t remaining = CountRequiredModeArguments(modes);
     bool adding = true;
     for (std::string::const_iterator it = modes.begin(); it != modes.end();
@@ -152,10 +184,14 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
       const bool needs_argument = RequiresModeArgument(mode, adding);
       std::string argument;
       if (needs_argument) {
-        if (index == params.size() || params[index].empty())
-          return MakeNeedMoreParams(target, "MODE");
-        argument = params[index++];
         --remaining;
+        if (index < params.size())
+          argument = params[index++];
+        if (argument.empty()) {
+          if (error.empty())
+            error = MakeNeedMoreParams(target, "MODE");
+          continue;
+        }
       } else if (mode == 'k' && params.size() - index > remaining) {
         // An optional old key must leave the remaining required arguments and
         // the start of the next signed mode group intact.
@@ -166,37 +202,32 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
             (index + 1 == params.size() && params[index] == key))
           argument = params[index++];
       }
-      if ((needs_argument || mode == 'k') &&
-          ++parameterized_changes > kMaxModeParameterChanges)
-        return MakeInvalidModeParam(target, name, mode, argument,
-                                    "Too many parameterized mode changes");
-
-      if (mode == 'k' && adding) {
-        if (!IsValidChannelKey(argument))
-          return MakeInvalidModeParam(target, name, mode, argument,
-                                      "Invalid channel key");
-        change.argument.swap(argument);
-      } else if (mode == 'l' && adding) {
-        if (!ParseUserLimit(argument, change.limit))
-          return MakeInvalidModeParam(target, name, mode, argument,
-                                      "Invalid channel limit");
-        change.argument = FormatUserLimit(change.limit);
-      } else if (mode == 'o') {
-        if (!clients.FindClientIdByNickname(argument, change.member))
-          return MakeNoSuchNick(target, argument);
-        const ClientState &member = *clients.FindClient(change.member);
-        if (!member.registered)
-          return MakeNoSuchNick(target, argument);
-        if (!channel.HasMember(change.member))
-          return MakeUserNotInChannel(target, member.nickname, name);
-        change.argument = member.nickname;
+      std::string validation_error =
+          ValidateModeChange(clients, channel, target, argument, change);
+      if (!validation_error.empty()) {
+        if (error.empty())
+          error.swap(validation_error);
+        continue;
       }
-      if (ChangesChannelMode(channel, change,
-                             FindPreviousChange(changes, change)))
-        changes.push_back(change);
+      if (!ChangesChannelMode(channel, change,
+                              FindPreviousChange(changes, change)))
+        continue;
+
+      if (needs_argument || mode == 'k') {
+        if (parameterized_changes == kMaxModeParameterChanges) {
+          if (error.empty())
+            error = MakeInvalidModeParam(
+                target, name, mode,
+                mode == 'k' && adding ? change.argument : argument,
+                "Too many parameterized mode changes");
+          continue;
+        }
+        ++parameterized_changes;
+      }
+      changes.push_back(change);
     }
   }
-  return std::string();
+  return error;
 }
 
 std::string MakeModeNotice(const ClientState &client, const Channel &channel,
@@ -270,10 +301,8 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
   char unknown_mode = '\0';
   const std::string error = PrepareModeChanges(clients_, channel, target,
                                                message, changes, unknown_mode);
-  if (!error.empty()) {
+  if (!error.empty())
     AddReply(replies, client_id, error);
-    return kKeepOpen;
-  }
   if (unknown_mode != '\0')
     AddReply(replies, client_id,
              MakeUnknownMode(target, channel.GetName(), unknown_mode));

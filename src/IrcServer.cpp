@@ -99,26 +99,29 @@ IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
 ConnectionAction
 IrcServer::HandleQuit(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
-  const std::string reason =
-      message.params.empty() ? "Quit" : kQuitReasonPrefix + message.params[0];
+  const std::string *reason =
+      message.params.empty() ? NULL : &message.params[0];
+  const char *reason_prefix = reason == NULL ? "Quit" : kQuitReasonPrefix;
 
   AddReply(outgoing_messages, client_id, "ERROR :Closing connection");
-  RemoveClient(client_id, reason.c_str(), outgoing_messages);
+  RemoveClient(client_id, reason_prefix, reason, outgoing_messages);
   return kCloseAfterFlush;
 }
 
 void IrcServer::HandleDisconnected(
     ClientId client_id, std::vector<OutgoingMessage> &outgoing_messages) {
-  RemoveClient(client_id, "Connection closed", outgoing_messages);
+  RemoveClient(client_id, "Connection closed", NULL, outgoing_messages);
 }
 
-void IrcServer::RemoveClient(ClientId client_id, const char *reason,
+void IrcServer::RemoveClient(ClientId client_id, const char *reason_prefix,
+                             const std::string *reason,
                              std::vector<OutgoingMessage> &outgoing_messages) {
   if (clients_.FindClient(client_id) == NULL)
     return;
 
   try {
-    channels_.BuildQuitReplies(client_id, reason, outgoing_messages);
+    channels_.BuildQuitReplies(client_id, reason_prefix, reason,
+                               outgoing_messages);
   } catch (const std::bad_alloc &) {
     // Keep completed notifications and still clear the departing client.
   }

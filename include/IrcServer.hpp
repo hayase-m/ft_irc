@@ -57,7 +57,8 @@ private:
                               std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction HandleQuit(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages);
-  void RemoveClient(ClientId client_id, const char *reason,
+  void RemoveClient(ClientId client_id, const char *reason_prefix,
+                    const std::string *reason,
                     std::vector<OutgoingMessage> &outgoing_messages);
 
   IrcServer(const IrcServer &other);

@@ -39,7 +39,6 @@ void HandleDisconnectedClients(Transport &transport, IrcServer &server) {
       server.HandleDisconnected(client_id, outgoing_messages);
       QueueOutgoingMessages(transport, outgoing_messages);
     } catch (const std::bad_alloc &) {
-      // Continue processing the remaining disconnect events.
     }
   }
 }

@@ -251,7 +251,8 @@ void Channels::RemoveFromChannel(ClientId client_id,
     channels_.erase(channel);
 }
 
-void Channels::BuildQuitReplies(ClientId client_id, const char *reason,
+void Channels::BuildQuitReplies(ClientId client_id, const char *reason_prefix,
+                                const std::string *reason,
                                 std::vector<OutgoingMessage> &replies) const {
   const ClientState *client = clients_.FindClient(client_id);
   if (client == NULL || !client->registered)
@@ -262,22 +263,13 @@ void Channels::BuildQuitReplies(ClientId client_id, const char *reason,
   if (recipients.empty())
     return;
 
-  const std::string::size_type reason_length =
-      std::char_traits<char>::length(reason);
-  const std::string::size_type prefix_length = sizeof(kQuitReasonPrefix) - 1;
-  const bool has_user_reason =
-      reason_length >= prefix_length &&
-      std::char_traits<char>::compare(reason, kQuitReasonPrefix,
-                                      prefix_length) == 0;
-  // Reserve the server-generated reason text before choosing a username.
-  const std::string::size_type fixed_length =
-      has_user_reason ? prefix_length : reason_length;
   std::string line =
-      MakeClientMessage(*client, "QUIT", ":" + std::string(reason, fixed_length));
-  const std::string::size_type available =
-      kMaxLineLength - kCrlfLength - line.size();
-  line.append(reason + fixed_length,
-              std::min(reason_length - fixed_length, available));
+      MakeClientMessage(*client, "QUIT", std::string(":") + reason_prefix);
+  if (reason != NULL) {
+    const std::string::size_type available =
+        kMaxLineLength - kCrlfLength - line.size();
+    line.append(*reason, 0, available);
+  }
 
   for (std::set<ClientId>::const_iterator it = recipients.begin();
        it != recipients.end(); ++it)

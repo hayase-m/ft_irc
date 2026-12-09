@@ -19,6 +19,9 @@ public:
   explicit Channels(const Clients &clients);
 
   void CollectChannelPeers(ClientId client_id, std::set<ClientId> &peers) const;
+  bool CollectChannelMembers(const std::string &channel_name,
+                             ClientId sender_id,
+                             std::set<ClientId> &recipients) const;
 
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);

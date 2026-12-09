@@ -54,6 +54,8 @@ private:
                               std::vector<OutgoingMessage> &outgoing_messages);
   ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages);
+  ConnectionAction HandlePrivmsg(ClientId client_id, const IrcMessage &message,
+                              std::vector<OutgoingMessage> &outgoing_messages);
 
   IrcServer(const IrcServer &other);
   IrcServer &operator=(const IrcServer &other);

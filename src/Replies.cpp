@@ -59,6 +59,20 @@ std::string MakeNotRegistered(const std::string &target) {
   return ":ircserv 451 " + target + " :You have not registered";
 }
 
+std::string MakeNoRecipient(const std::string &target) {
+  return ":ircserv 411 " + target + " :No recipient given (PRIVMSG)";
+}
+
+std::string MakeNoTextToSend(const std::string &target) {
+  return ":ircserv 412 " + target + " :No text to send";
+}
+
+std::string MakeNoSuchNick(const std::string &target,
+                           const std::string &nickname) {
+  return ":ircserv 401 " + target + " " + nickname +
+         " :No such nick/channel";
+}
+
 std::string MakeNeedMoreParams(const std::string &target,
                                const std::string &command) {
   return ":ircserv 461 " + target + " " + command + " :Not enough parameters";

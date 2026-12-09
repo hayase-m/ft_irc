@@ -34,6 +34,13 @@ std::string MakeNotOnChannel(const std::string &target,
 
 std::string MakeNotRegistered(const std::string &target);
 
+std::string MakeNoRecipient(const std::string &target);
+
+std::string MakeNoTextToSend(const std::string &target);
+
+std::string MakeNoSuchNick(const std::string &target,
+                           const std::string &nickname);
+
 std::string MakeNeedMoreParams(const std::string &target,
                                const std::string &command);
 

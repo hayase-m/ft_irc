@@ -62,6 +62,27 @@ void Channels::CollectChannelPeers(ClientId client_id,
   }
 }
 
+bool Channels::CollectChannelMembers(
+    const std::string &channel_name, ClientId sender_id,
+    std::set<ClientId> &recipients) const {
+  const std::string key = MakeIrcNameKey(channel_name);
+  const ChannelMap::const_iterator channel = channels_.find(key);
+  if (channel == channels_.end())
+    return false;
+
+  const Channel::Members &members = channel->second.GetMembers();
+  for (Channel::Members::const_iterator it = members.begin();
+       it != members.end(); ++it) {
+    if (it->first == sender_id)
+      continue;
+
+    const ClientState *client = clients_.FindClient(it->first);
+    if (client != NULL && client->registered)
+      recipients.insert(it->first);
+  }
+  return true;
+}
+
 ConnectionAction Channels::HandleJoin(ClientId client_id,
                                       const IrcMessage &message,
                                       std::vector<OutgoingMessage> &replies) {

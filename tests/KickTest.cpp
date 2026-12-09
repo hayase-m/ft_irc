@@ -106,6 +106,27 @@ void TestKickRejectsInvalidRequestsWithoutChangingMembership() {
                   ":Taro!guest@ircserv KICK #room Hanako :Taro");
 }
 
+void TestKickUsesUpdatedOperatorRole() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Register(server, 3, "Jiro");
+  SendLine(server, 1, "JOIN #room");
+  SendLine(server, 2, "JOIN #room");
+  SendLine(server, 3, "JOIN #room");
+
+  const ClientId recipients[] = {1, 2, 3};
+  SendLine(server, 1, "MODE #room +o Hanako");
+  ExpectBroadcast(SendLine(server, 2, "KICK #room Jiro"), recipients,
+                  ":Hanako!guest@ircserv KICK #room Jiro :Hanako");
+  SendLine(server, 3, "JOIN #room");
+
+  SendLine(server, 1, "MODE #room -o Hanako");
+  ExpectNumeric(SendLine(server, 2, "KICK #room Jiro"), 2, "482 Hanako #room");
+  ExpectBroadcast(SendLine(server, 1, "KICK #room Jiro"), recipients,
+                  ":Taro!guest@ircserv KICK #room Jiro :Taro");
+}
+
 void TestSelfKickRemovesEmptyChannel() {
   IrcServer server("secret");
   Register(server, 1, "Taro");
@@ -256,6 +277,7 @@ void operator delete(void *memory) throw() { std::free(memory); }
 int main() {
   TestKickNotifiesMembersAndRemovesOnlyTargetMembership();
   TestKickRejectsInvalidRequestsWithoutChangingMembership();
+  TestKickUsesUpdatedOperatorRole();
   TestSelfKickRemovesEmptyChannel();
   TestKickReasonFitsTheIrcLineLimit();
   TestKickListNotifiesRemainingMembersForEachTarget();

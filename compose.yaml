@@ -1,0 +1,20 @@
+name: ft_irc
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    user: vscode
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command: sleep infinity
+    init: true
+
+  ngircd:
+    build:
+      context: .devcontainer/ngircd
+
+  ergo:
+    image: ghcr.io/ergochat/ergo:stable

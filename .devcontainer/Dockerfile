@@ -6,6 +6,7 @@ RUN apt-get update \
 		clang \
 		clang-format \
 		gdb \
+		irssi \
 		less \
 		man-db \
 		manpages \

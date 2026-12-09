@@ -25,12 +25,13 @@ OBJDIR = objs
 # main.cpp -> objs/main.o
 OBJS = $(SRCS:%.cpp=$(OBJDIR)/%.o)
 JOIN_TEST = $(OBJDIR)/join_test
+PRIVMSG_TEST = $(OBJDIR)/privmsg_test
 RM = rm -rf
 
 all: $(NAME)
 
 # Include generated dependency files. '-' ignores missing files on first build.
--include $(OBJS:.o=.d) $(JOIN_TEST).d
+-include $(OBJS:.o=.d) $(JOIN_TEST).d $(PRIVMSG_TEST).d
 
 $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
@@ -44,7 +45,13 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 test-join: $(JOIN_TEST)
 	$(JOIN_TEST)
 
+test-privmsg: $(PRIVMSG_TEST)
+	$(PRIVMSG_TEST)
+
 $(JOIN_TEST): tests/JoinTest.cpp $(addprefix $(OBJDIR)/,IrcServer.o Channel.o Channels.o Registration.o Clients.o IrcMessage.o IrcName.o OutgoingMessage.o Replies.o)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
+
+$(PRIVMSG_TEST): tests/PrivmsgTest.cpp $(addprefix $(OBJDIR)/,IrcServer.o Channel.o Channels.o Registration.o Clients.o IrcMessage.o IrcName.o OutgoingMessage.o Replies.o)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
 
 clean:
@@ -57,4 +64,4 @@ fclean: clean
 re: fclean
 	@$(MAKE) all
 
-.PHONY: all clean fclean re test-join
+.PHONY: all clean fclean re test-join test-privmsg

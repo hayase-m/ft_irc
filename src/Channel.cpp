@@ -2,7 +2,8 @@
 
 #include <utility>
 
-Channel::Channel(const std::string &name) : name_(name), user_limit_(0) {}
+Channel::Channel(const std::string &name)
+    : name_(name), user_limit_(0), topic_restricted_(false) {}
 
 const std::string &Channel::GetName() const { return name_; }
 
@@ -38,3 +39,13 @@ void Channel::SwapKey(std::string &key) { key_.swap(key); }
 std::size_t Channel::GetUserLimit() const { return user_limit_; }
 
 void Channel::SetUserLimit(std::size_t limit) { user_limit_ = limit; }
+
+const std::string &Channel::GetTopic() const { return topic_; }
+
+void Channel::SwapTopic(std::string &topic) { topic_.swap(topic); }
+
+bool Channel::IsTopicRestricted() const { return topic_restricted_; }
+
+void Channel::SetTopicRestricted(bool restricted) {
+  topic_restricted_ = restricted;
+}

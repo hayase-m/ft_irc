@@ -16,6 +16,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
   AddCommand("MODE", &IrcServer::HandleMode, true);
+  AddCommand("TOPIC", &IrcServer::HandleTopic, true);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
   AddCommand("QUIT", &IrcServer::HandleQuit, false);
@@ -134,6 +135,12 @@ IrcServer::HandleUserMode(ClientId client_id, const IrcMessage &message,
     client.invisible = invisible;
   }
   return kKeepOpen;
+}
+
+ConnectionAction
+IrcServer::HandleTopic(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  return channels_.HandleTopic(client_id, message, outgoing_messages);
 }
 
 ConnectionAction

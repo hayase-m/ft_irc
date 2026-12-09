@@ -1,3 +1,4 @@
+#include "IrcProtocol.hpp"
 #include "IrcServer.hpp"
 
 #include <cassert>
@@ -313,7 +314,7 @@ void TestAllocationFailureRollsBackEveryMode() {
   Send(server, 1, "JOIN #room");
   Send(server, 2, "JOIN #room");
 
-  const std::string line = "MODE #room +kllo secret 0 2 Hanako";
+  const std::string line = "MODE #room +kllot secret 0 2 Hanako";
   for (int allocation = 0; allocation < 256; ++allocation) {
     Replies replies;
     allocations_before_failure = allocation;
@@ -324,9 +325,9 @@ void TestAllocationFailureRollsBackEveryMode() {
       ExpectReply(replies, 1,
                   ":ircserv 696 Taro #room l 0 :Invalid channel limit");
       ExpectReply(replies, 2,
-                  ":Taro!guest@ircserv MODE #room +klo secret 2 Hanako");
+                  ":Taro!guest@ircserv MODE #room +klot secret 2 Hanako");
       ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
-                      ":ircserv 324 Hanako #room +kl secret 2");
+                      ":ircserv 324 Hanako #room +klt secret 2");
       ExpectReply(Send(server, 2, "MODE #room -l"), 1,
                   ":Hanako!guest@ircserv MODE #room -l");
       return;
@@ -335,6 +336,150 @@ void TestAllocationFailureRollsBackEveryMode() {
     ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
                     ":ircserv 324 Hanako #room +");
     ExpectNumeric(Send(server, 2, "MODE #room +l 4"), 2, "482");
+  }
+  assert(false);
+}
+
+void TestTopicLifecycle() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Register(server, 3, "Jiro");
+  Send(server, 1, "JOIN #room");
+  Send(server, 2, "JOIN #room");
+  ExpectOnlyReply(Send(server, 2, "TOPIC #room"), 2,
+                  ":ircserv 331 Hanako #room :No topic is set");
+
+  const std::string topic = "  build  ready  ";
+  const Replies set = Send(server, 2, "TOPIC #ROOM :" + topic);
+  assert(set.size() == 2);
+  const std::string notice = ":Hanako!guest@ircserv TOPIC #room :" + topic;
+  ExpectReply(set, 1, notice);
+  ExpectReply(set, 2, notice);
+  ExpectOnlyReply(Send(server, 1, "TOPIC #ROOM"), 1,
+                  ":ircserv 332 Taro #room :" + topic);
+
+  const Replies joined = Send(server, 3, "JOIN #room");
+  assert(joined.size() == 6);
+  assert(joined[0].client_id == 3 &&
+         joined[0].line == ":Jiro!guest@ircserv JOIN #room");
+  assert(joined[1].client_id == 3 &&
+         joined[1].line == ":ircserv 332 Jiro #room :" + topic);
+  ExpectReply(joined, 3, ":ircserv 353 Jiro = #room :@Taro Hanako Jiro");
+
+  Send(server, 1, "TOPIC #room :   ");
+  ExpectOnlyReply(Send(server, 2, "TOPIC #room"), 2,
+                  ":ircserv 332 Hanako #room :   ");
+  const Replies cleared = Send(server, 1, "TOPIC #room :");
+  assert(cleared.size() == 3);
+  ExpectReply(cleared, 3, ":Taro!guest@ircserv TOPIC #room :");
+  ExpectOnlyReply(Send(server, 3, "TOPIC #room"), 3,
+                  ":ircserv 331 Jiro #room :No topic is set");
+}
+
+void TestTopicRestrictionUsesChannelRoles() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room,#other");
+  Send(server, 2, "JOIN #room,#other");
+
+  const Replies restricted = Send(server, 1, "MODE #room +tl 4");
+  assert(restricted.size() == 2);
+  ExpectReply(restricted, 2, ":Taro!guest@ircserv MODE #room +lt 4");
+  ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
+                  ":ircserv 324 Hanako #room +lt 4");
+  Send(server, 1, "TOPIC #room :operators only");
+  ExpectNumeric(Send(server, 2, "MODE #room -t"), 2, "482");
+  ExpectNumeric(Send(server, 2, "TOPIC #room :denied"), 2, "482");
+  ExpectNumeric(Send(server, 2, "TOPIC #room :"), 2, "482");
+  ExpectOnlyReply(Send(server, 2, "TOPIC #room"), 2,
+                  ":ircserv 332 Hanako #room :operators only");
+  ExpectReply(Send(server, 2, "TOPIC #other :open"), 1,
+              ":Hanako!guest@ircserv TOPIC #other :open");
+
+  Send(server, 1, "MODE #room +o Hanako");
+  ExpectReply(Send(server, 2, "TOPIC #room :promoted"), 1,
+              ":Hanako!guest@ircserv TOPIC #room :promoted");
+  Send(server, 1, "MODE #room -o Hanako");
+  ExpectNumeric(Send(server, 2, "TOPIC #room :denied again"), 2, "482");
+
+  ExpectReply(Send(server, 1, "MODE #room -t"), 2,
+              ":Taro!guest@ircserv MODE #room -t");
+  ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
+                  ":ircserv 324 Hanako #room +l 4");
+  assert(Send(server, 1, "MODE #room +t-t+t-t").empty());
+  ExpectReply(Send(server, 2, "TOPIC #room :open again"), 1,
+              ":Hanako!guest@ircserv TOPIC #room :open again");
+}
+
+void TestRejectedTopicRequests() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  assert(server.HandleConnected(3) == kKeepOpen);
+  Send(server, 1, "JOIN #room");
+  ExpectNumeric(Send(server, 3, "TOPIC #room"), 3, "451");
+  ExpectNumeric(Send(server, 1, "TOPIC"), 1, "461");
+  ExpectNumeric(Send(server, 1, "TOPIC :"), 1, "461");
+  ExpectNumeric(Send(server, 1, "TOPIC #missing"), 1, "403");
+  ExpectNumeric(Send(server, 2, "TOPIC #room"), 2, "442");
+  ExpectNumeric(Send(server, 2, "TOPIC #room :denied"), 2, "442");
+  ExpectNumeric(Send(server, 1, "TOPIC #room"), 1, "331");
+}
+
+void TestLongTopicFitsNoticeAndReply(const std::string &nickname) {
+  IrcServer server("secret");
+  Register(server, 1, nickname);
+  Register(server, 2, "Newcomer9");
+
+  const std::string channel = "#" + std::string(kMaxChannelLength - 1, 'x');
+  const std::string prefix = "TOPIC " + channel + " :";
+  const std::string::size_type max_line = kMaxLineLength - kCrlfLength;
+  const std::string topic(max_line - prefix.size(), 'x');
+  Send(server, 1, "JOIN " + channel);
+
+  const Replies set = Send(server, 1, prefix + topic);
+  assert(set.size() == 1 && set[0].client_id == 1);
+  const std::string &notice = set[0].line;
+  const std::string::size_type topic_start = notice.find(" :");
+  assert(topic_start != std::string::npos);
+  const std::string stored = notice.substr(topic_start + 2);
+  assert(!stored.empty() && topic.compare(0, stored.size(), stored) == 0);
+  assert(stored.size() < topic.size());
+
+  const std::string numeric =
+      ":ircserv 332 Newcomer9 " + channel + " :" + stored;
+  assert(notice.size() <= max_line && numeric.size() <= max_line);
+  assert(notice.size() == max_line || numeric.size() == max_line);
+  ExpectReply(Send(server, 2, "JOIN " + channel), 2, numeric);
+  ExpectOnlyReply(Send(server, 2, "TOPIC " + channel), 2, numeric);
+}
+
+void TestAllocationFailureLeavesPreviousTopic() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room");
+  Send(server, 2, "JOIN #room");
+  Send(server, 1, "TOPIC #room :original topic");
+
+  const std::string line = "TOPIC #room :replacement topic for the channel";
+  for (int allocation = 0; allocation < 256; ++allocation) {
+    Replies replies;
+    allocations_before_failure = allocation;
+    const ConnectionAction action = server.HandleLine(1, line, replies);
+    allocations_before_failure = -1;
+    if (action == kKeepOpen) {
+      assert(replies.size() == 2);
+      ExpectOnlyReply(
+          Send(server, 2, "TOPIC #room"), 2,
+          ":ircserv 332 Hanako #room :replacement topic for the channel");
+      return;
+    }
+    assert(action == kCloseNow && replies.empty());
+    ExpectOnlyReply(Send(server, 2, "TOPIC #room"), 2,
+                    ":ircserv 332 Hanako #room :original topic");
   }
   assert(false);
 }
@@ -363,5 +508,11 @@ int main() {
   TestUserModesAndEmptyBanList();
   TestModeNotificationsAreBounded();
   TestAllocationFailureRollsBackEveryMode();
-  std::cout << "MODE tests passed" << std::endl;
+  TestTopicLifecycle();
+  TestTopicRestrictionUsesChannelRoles();
+  TestRejectedTopicRequests();
+  TestLongTopicFitsNoticeAndReply("A");
+  TestLongTopicFitsNoticeAndReply("LongName9");
+  TestAllocationFailureLeavesPreviousTopic();
+  std::cout << "MODE and TOPIC tests passed" << std::endl;
 }

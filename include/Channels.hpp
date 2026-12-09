@@ -22,6 +22,8 @@ public:
 
   ConnectionAction HandleMode(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
+  ConnectionAction HandleTopic(ClientId client_id, const IrcMessage &message,
+                               std::vector<OutgoingMessage> &replies);
 
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);

@@ -168,7 +168,6 @@ void TestModeValidationAndCombinedChanges() {
   ExpectNumeric(Send(server, 2, "MODE #room +l 4"), 2, "451");
   ExpectNumeric(Send(server, 1, "MODE"), 1, "461");
   ExpectNumeric(Send(server, 1, "MODE #missing"), 1, "403");
-  ExpectNumeric(Send(server, 1, "MODE #room +kl secret"), 1, "461");
   ExpectOnlyReply(Send(server, 1, "MODE #room +l 0"), 1,
                   ":ircserv 696 Taro #room l 0 :Invalid channel limit");
   ExpectNumeric(Send(server, 1, "MODE #room +l -1"), 1, "696");
@@ -215,9 +214,43 @@ void TestModeValidationAndCombinedChanges() {
               ":ircserv 472 Taro z :is unknown mode char to me for #room");
   ExpectReply(partially_supported, 1,
               ":Taro!guest@ircserv MODE #room +k secret");
-  ExpectNumeric(Send(server, 1, "MODE #room +k newkey excess"), 1, "696");
+  const Replies extra_argument =
+      Send(server, 1, "MODE #room +k newkey excess");
+  assert(extra_argument.size() == 2);
+  ExpectReply(extra_argument, 1,
+              ":ircserv 696 Taro #room * excess :Unexpected MODE argument");
+  ExpectReply(extra_argument, 1, ":Taro!guest@ircserv MODE #room +k newkey");
   ExpectOnlyReply(Send(server, 1, "MODE #room"), 1,
-                  ":ircserv 324 Taro #room +kl secret 5");
+                  ":ircserv 324 Taro #room +kl newkey 5");
+}
+
+void TestValidModesAreAppliedWhenOtherModesFail() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room");
+  Send(server, 2, "JOIN #room");
+
+  const Replies missing = Send(server, 1, "MODE #room +kl secret");
+  assert(missing.size() == 3);
+  ExpectReply(missing, 1, ":ircserv 461 Taro MODE :Not enough parameters");
+  ExpectReply(missing, 2, ":Taro!guest@ircserv MODE #room +k secret");
+  ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
+                  ":ircserv 324 Hanako #room +k secret");
+
+  const Replies invalid_limit = Send(server, 1, "MODE #room +l 0 +o Hanako");
+  assert(invalid_limit.size() == 3);
+  ExpectReply(invalid_limit, 1,
+              ":ircserv 696 Taro #room l 0 :Invalid channel limit");
+  ExpectReply(invalid_limit, 2, ":Taro!guest@ircserv MODE #room +o Hanako");
+  const Replies invalid_member =
+      Send(server, 2, "MODE #room +ol Unknown 3");
+  assert(invalid_member.size() == 3);
+  ExpectReply(invalid_member, 2,
+              ":ircserv 401 Hanako Unknown :No such nick/channel");
+  ExpectReply(invalid_member, 1, ":Hanako!guest@ircserv MODE #room +l 3");
+  ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
+                  ":ircserv 324 Hanako #room +kl secret 3");
 }
 
 void TestUserModesAndEmptyBanList() {
@@ -263,10 +296,15 @@ void TestModeNotificationsAreBounded() {
   ExpectReply(removed, 1, ":Taro!guest@ircserv MODE #room -l");
   ExpectReply(removed, 2, ":Taro!guest@ircserv MODE #room -l");
 
-  ExpectNumeric(Send(server, 1, "MODE #room +klol key 5 Hanako 6"), 1, "696");
+  const Replies capped = Send(server, 1, "MODE #room +klol key 5 Hanako 6");
+  assert(capped.size() == 3);
+  ExpectReply(capped, 1,
+              ":ircserv 696 Taro #room l 6 :Too many parameterized mode changes");
+  ExpectReply(capped, 2, ":Taro!guest@ircserv MODE #room +klo key 5 Hanako");
   ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
-                  ":ircserv 324 Hanako #room +");
-  ExpectNumeric(Send(server, 2, "MODE #room +l 4"), 2, "482");
+                  ":ircserv 324 Hanako #room +kl key 5");
+  ExpectReply(Send(server, 2, "MODE #room +l 4"), 1,
+              ":Hanako!guest@ircserv MODE #room +l 4");
 }
 
 void TestAllocationFailureRollsBackEveryMode() {
@@ -276,14 +314,16 @@ void TestAllocationFailureRollsBackEveryMode() {
   Send(server, 1, "JOIN #room");
   Send(server, 2, "JOIN #room");
 
-  const std::string line = "MODE #room +klot secret 2 Hanako";
+  const std::string line = "MODE #room +kllot secret 0 2 Hanako";
   for (int allocation = 0; allocation < 256; ++allocation) {
     Replies replies;
     allocations_before_failure = allocation;
     const ConnectionAction action = server.HandleLine(1, line, replies);
     allocations_before_failure = -1;
     if (action == kKeepOpen) {
-      assert(replies.size() == 2);
+      assert(replies.size() == 3);
+      ExpectReply(replies, 1,
+                  ":ircserv 696 Taro #room l 0 :Invalid channel limit");
       ExpectReply(replies, 2,
                   ":Taro!guest@ircserv MODE #room +klot secret 2 Hanako");
       ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
@@ -464,6 +504,7 @@ int main() {
   TestLimitAndVacancies();
   TestOperatorChangesAreChannelLocal();
   TestModeValidationAndCombinedChanges();
+  TestValidModesAreAppliedWhenOtherModesFail();
   TestUserModesAndEmptyBanList();
   TestModeNotificationsAreBounded();
   TestAllocationFailureRollsBackEveryMode();

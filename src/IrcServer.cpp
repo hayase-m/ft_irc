@@ -3,6 +3,7 @@
 #include "IrcMessage.hpp"
 #include "IrcName.hpp"
 #include "Replies.hpp"
+#include "IrcProtocol.hpp"
 
 #include <cstddef>
 #include <new>
@@ -18,6 +19,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("TOPIC", &IrcServer::HandleTopic, true);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
+  AddCommand("QUIT", &IrcServer::HandleQuit, false);
 }
 
 void IrcServer::AddCommand(const std::string &name, CommandHandler handler,
@@ -153,6 +155,36 @@ IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
   return channels_.HandlePart(client_id, message, outgoing_messages);
 }
 
-void IrcServer::HandleDisconnected(ClientId client_id) {
+ConnectionAction
+IrcServer::HandleQuit(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  const std::string *reason =
+      message.params.empty() ? NULL : &message.params[0];
+  const char *reason_prefix = reason == NULL ? "Quit" : kQuitReasonPrefix;
+
+  AddReply(outgoing_messages, client_id, "ERROR :Closing connection");
+  RemoveClient(client_id, reason_prefix, reason, outgoing_messages);
+  return kCloseAfterFlush;
+}
+
+void IrcServer::HandleDisconnected(
+    ClientId client_id, std::vector<OutgoingMessage> &outgoing_messages) {
+  RemoveClient(client_id, "Connection closed", NULL, outgoing_messages);
+}
+
+void IrcServer::RemoveClient(ClientId client_id, const char *reason_prefix,
+                             const std::string *reason,
+                             std::vector<OutgoingMessage> &outgoing_messages) {
+  if (clients_.FindClient(client_id) == NULL)
+    return;
+
+  try {
+    channels_.BuildQuitReplies(client_id, reason_prefix, reason,
+                               outgoing_messages);
+  } catch (const std::bad_alloc &) {
+    // Keep completed notifications and still clear the departing client.
+  }
+
+  channels_.RemoveClient(client_id);
   clients_.RemoveClient(client_id);
 }

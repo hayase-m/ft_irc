@@ -34,15 +34,32 @@ void AddName(std::vector<OutgoingMessage> &replies, ClientId client_id,
   line += name;
 }
 
-std::string MakeReplyChannelName(const std::string &name) {
+bool IsChannelFull(const Channel &channel, const Clients &clients) {
+  const std::size_t limit = channel.GetUserLimit();
+  const Channel::Members &members = channel.GetMembers();
+  if (limit == 0 || members.size() < limit)
+    return false;
+
+  // Count only connected members while main still retains disconnected IDs.
+  std::size_t count = 0;
+  for (Channel::Members::const_iterator it = members.begin(); it != members.end();
+       ++it) {
+    const ClientState *member = clients.FindClient(it->first);
+    if (member != NULL && member->registered && ++count == limit)
+      return true;
+  }
+  return false;
+}
+
+} // namespace
+
+std::string Channels::MakeReplyChannelName(const std::string &name) {
   const bool can_use = !name.empty() && name.size() <= kMaxChannelLength &&
                        name[0] != ':' &&
                        name.find_first_of(" \a\r\n") == std::string::npos &&
                        name.find('\0') == std::string::npos;
   return can_use ? name : "*";
 }
-
-} // namespace
 
 Channels::Channels(const Clients &clients) : clients_(clients) {}
 
@@ -76,11 +93,21 @@ ConnectionAction Channels::HandleJoin(ClientId client_id,
         AddReply(replies, client_id, MakeNeedMoreParams(target, "JOIN"));
       } else {
         const std::string &names = message.params[0];
+        const std::string no_keys;
+        const std::string &keys =
+            message.params.size() > 1 ? message.params[1] : no_keys;
         joined.reserve(std::count(names.begin(), names.end(), ',') + 1);
         std::string::size_type start = 0;
+        std::string::size_type key_start = 0;
         while (true) {
           const std::string::size_type end = names.find(',', start);
-          JoinChannel(client_id, names.substr(start, end - start), replies,
+          std::string key;
+          if (key_start != std::string::npos) {
+            const std::string::size_type key_end = keys.find(',', key_start);
+            key = keys.substr(key_start, key_end - key_start);
+            key_start = key_end == std::string::npos ? key_end : key_end + 1;
+          }
+          JoinChannel(client_id, names.substr(start, end - start), key, replies,
                       joined);
           if (end == std::string::npos)
             break;
@@ -100,6 +127,7 @@ ConnectionAction Channels::HandleJoin(ClientId client_id,
 }
 
 void Channels::JoinChannel(ClientId client_id, const std::string &name,
+                           const std::string &join_key,
                            std::vector<OutgoingMessage> &replies,
                            std::vector<ChannelMap::iterator> &joined) {
   if (!IsValidChannelName(name)) {
@@ -118,10 +146,25 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
     created.AddMember(client_id, Channel::kOperator);
     channel = channels_.insert(std::make_pair(key, created)).first;
   } else {
-    if (channel->second.HasMember(client_id))
+    Channel &existing = channel->second;
+    if (existing.HasMember(client_id))
       return;
-    BuildJoinReplies(client_id, channel->second, Channel::kMember, replies);
-    channel->second.AddMember(client_id, Channel::kMember);
+    if (!existing.GetKey().empty() && existing.GetKey() != join_key) {
+      AddReply(replies, client_id,
+               MakeBadChannelKey(
+                   MakeReplyTarget(*clients_.FindClient(client_id)),
+                   existing.GetName()));
+      return;
+    }
+    if (IsChannelFull(existing, clients_)) {
+      AddReply(replies, client_id,
+               MakeChannelIsFull(
+                   MakeReplyTarget(*clients_.FindClient(client_id)),
+                   existing.GetName()));
+      return;
+    }
+    BuildJoinReplies(client_id, existing, Channel::kMember, replies);
+    existing.AddMember(client_id, Channel::kMember);
   }
   joined.push_back(channel);
 }
@@ -234,13 +277,18 @@ void Channels::BuildPartReplies(ClientId client_id, const Channel &channel,
         kMaxLineLength - kCrlfLength - part_message.size();
     part_message += reason.substr(0, max_length);
   }
+  BroadcastToChannel(channel, part_message, replies);
+}
+
+void Channels::BroadcastToChannel(const Channel &channel, const std::string &line,
+                                 std::vector<OutgoingMessage> &replies) const {
   const Channel::Members &members = channel.GetMembers();
   for (Channel::Members::const_iterator it = members.begin();
        it != members.end(); ++it) {
     const ClientState *member = clients_.FindClient(it->first);
     if (member == NULL || !member->registered)
       continue;
-    AddReply(replies, it->first, part_message);
+    AddReply(replies, it->first, line);
   }
 }
 

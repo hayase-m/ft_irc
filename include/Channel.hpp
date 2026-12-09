@@ -34,6 +34,10 @@ public:
   void SwapKey(std::string &key);
   std::size_t GetUserLimit() const;
   void SetUserLimit(std::size_t limit);
+  const std::string &GetTopic() const;
+  void SwapTopic(std::string &topic);
+  bool IsTopicRestricted() const;
+  void SetTopicRestricted(bool restricted);
 
 private:
   std::string name_;
@@ -42,6 +46,8 @@ private:
   bool invite_only_;
   std::string key_;
   std::size_t user_limit_;
+  std::string topic_;
+  bool topic_restricted_;
 };
 
 #endif

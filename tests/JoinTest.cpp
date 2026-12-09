@@ -19,11 +19,12 @@ void SendLine(IrcServer &server, ClientId client_id, const std::string &line,
 }
 
 void Register(IrcServer &server, ClientId client_id,
-              const std::string &nickname) {
+              const std::string &nickname,
+              const std::string &username = "guest") {
   assert(server.HandleConnected(client_id) == kKeepOpen);
 
   const std::string commands[] = {"PASS secret", "NICK " + nickname,
-                                   "USER guest 0 * :Guest"};
+                                   "USER " + username + " 0 * :Guest"};
   for (std::size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
     std::vector<OutgoingMessage> replies;
     SendLine(server, client_id, commands[i], replies);
@@ -79,8 +80,7 @@ void TestMembersAndOperatorsAreScopedToEachChannel() {
   ExpectReply(replies[6], 2, ":ircserv 366 Hanako #second :End of NAMES list");
   assert(SendJoin(server, 2, "JOIN #room").empty());
 
-  const std::vector<OutgoingMessage> next =
-      SendJoin(server, 3, "JOIN #room");
+  const std::vector<OutgoingMessage> next = SendJoin(server, 3, "JOIN #room");
   assert(next.size() == 5);
   ExpectReply(next[3], 3, ":ircserv 353 Jiro = #room :@Taro Hanako Jiro");
 }
@@ -90,8 +90,7 @@ void TestRejectedRequestsAndChannelLength() {
   Register(server, 1, "Taro");
   assert(server.HandleConnected(2) == kKeepOpen);
 
-  std::vector<OutgoingMessage> replies =
-      SendJoin(server, 2, "JOIN #room");
+  std::vector<OutgoingMessage> replies = SendJoin(server, 2, "JOIN #room");
   assert(replies.size() == 1);
   ExpectReply(replies[0], 2, ":ircserv 451 * :You have not registered");
 
@@ -183,6 +182,156 @@ void TestAllocationFailureRollsBackMembershipAndReplies() {
   assert(false);
 }
 
+void TestQuitNotifiesSharedPeersOnce() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Register(server, 3, "Jiro");
+
+  SendJoin(server, 2, "JOIN #room,#second");
+  SendJoin(server, 1, "JOIN #room,#second,#solo");
+  SendJoin(server, 3, "JOIN #other");
+
+  std::vector<OutgoingMessage> replies;
+  assert(server.HandleLine(1, "QUIT :See you", replies) == kCloseAfterFlush);
+  assert(replies.size() == 2);
+  ExpectReply(replies[0], 1, "ERROR :Closing connection");
+  ExpectReply(replies[1], 2, ":Taro!guest@ircserv QUIT :Quit: See you");
+
+  replies.clear();
+  server.HandleDisconnected(1, replies);
+  assert(replies.empty());
+
+  Register(server, 4, "Taro");
+  replies = SendJoin(server, 4, "JOIN #solo");
+  assert(replies.size() == 3);
+  ExpectReply(replies[1], 4, ":ircserv 353 Taro = #solo :@Taro");
+
+  replies = SendJoin(server, 4, "JOIN #room");
+  assert(replies.size() == 4);
+  ExpectReply(replies[2], 4, ":ircserv 353 Taro = #room :@Hanako Taro");
+}
+
+void TestQuitBeforeRegistrationReleasesNickname() {
+  IrcServer server("secret");
+  assert(server.HandleConnected(1) == kKeepOpen);
+  std::vector<OutgoingMessage> replies;
+  SendLine(server, 1, "NICK Taro", replies);
+  assert(replies.empty());
+
+  assert(server.HandleLine(1, "quit", replies) == kCloseAfterFlush);
+  assert(replies.size() == 1);
+  ExpectReply(replies[0], 1, "ERROR :Closing connection");
+
+  Register(server, 2, "Taro");
+  replies = SendJoin(server, 2, "JOIN #room");
+  assert(replies.size() == 3);
+  ExpectReply(replies[1], 2, ":ircserv 353 Taro = #room :@Taro");
+}
+
+void TestQuitReasonFormatting() {
+  IrcServer server("secret");
+  Register(server, 2, "Hanako");
+  SendJoin(server, 2, "JOIN #room");
+
+  const struct QuitCase {
+    const char *line;
+    const char *reason;
+  } cases[] = {{"QUIT", "Quit"},
+               {"QUIT :", "Quit: "},
+               {"QUIT :Connection closed", "Quit: Connection closed"}};
+  const std::string prefix = ":Taro!guest@ircserv QUIT :";
+  for (std::size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    Register(server, 1, "Taro");
+    SendJoin(server, 1, "JOIN #room");
+    std::vector<OutgoingMessage> replies;
+    assert(server.HandleLine(1, cases[i].line, replies) == kCloseAfterFlush);
+    assert(replies.size() == 2);
+    ExpectReply(replies[1], 2, prefix + cases[i].reason);
+  }
+
+  Register(server, 1, "Taro");
+  SendJoin(server, 1, "JOIN #room");
+  std::vector<OutgoingMessage> replies;
+  server.HandleDisconnected(1, replies);
+  assert(replies.size() == 1);
+  ExpectReply(replies[0], 2, prefix + "Connection closed");
+}
+
+void TestQuitReasonFitsWireLine() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  SendJoin(server, 1, "JOIN #room");
+  SendJoin(server, 2, "JOIN #room");
+
+  const std::string reason(504, 'x');
+  std::vector<OutgoingMessage> replies;
+  assert(server.HandleLine(1, "QUIT :" + reason, replies) == kCloseAfterFlush);
+  assert(replies.size() == 2);
+  const std::string prefix = ":Taro!guest@ircserv QUIT :Quit: ";
+  ExpectReply(replies[1], 2, prefix + reason.substr(0, 510 - prefix.size()));
+  assert(replies[1].line.size() + 2 == 512);
+}
+
+void TestQuitReasonPrefixFitsWithLongUsername() {
+  IrcServer server("secret");
+  const std::string prefix_without_username = ":Taro!@ircserv QUIT :";
+  const std::string username(510 - prefix_without_username.size(), 'u');
+  Register(server, 1, "Taro", username);
+  Register(server, 2, "Hanako");
+  SendJoin(server, 1, "JOIN #room");
+  SendJoin(server, 2, "JOIN #room");
+
+  std::vector<OutgoingMessage> replies;
+  assert(server.HandleLine(1, "QUIT :a", replies) == kCloseAfterFlush);
+  assert(replies.size() == 2);
+  ExpectReply(replies[1], 2, ":Taro!Taro@ircserv QUIT :Quit: a");
+}
+
+void TestDisconnectCleansUpWhenNotificationAllocationFails() {
+  bool kept_partial_notification = false;
+  for (int allocation = 0; allocation < 256; ++allocation) {
+    IrcServer server("secret");
+    Register(server, 1, "Taro");
+    Register(server, 2, "Hanako");
+    Register(server, 3, "Jiro");
+    SendJoin(server, 2, "JOIN #room,#second");
+    SendJoin(server, 3, "JOIN #room");
+    SendJoin(server, 1, "JOIN #room,#second,#solo");
+
+    std::vector<OutgoingMessage> replies;
+    replies.push_back(OutgoingMessage(2, "Queued reply"));
+
+    allocations_before_failure = allocation;
+    server.HandleDisconnected(1, replies);
+    allocations_before_failure = -1;
+
+    assert(replies.size() >= 1 && replies.size() <= 3);
+    const bool notified = replies.size() == 3;
+    if (replies.size() >= 2)
+      ExpectReply(replies[1], 2, ":Taro!guest@ircserv QUIT :Connection closed");
+    if (notified)
+      ExpectReply(replies[2], 3, ":Taro!guest@ircserv QUIT :Connection closed");
+    kept_partial_notification = kept_partial_notification || replies.size() == 2;
+    ExpectReply(replies[0], 2, "Queued reply");
+
+    Register(server, 4, "Taro");
+    replies = SendJoin(server, 4, "JOIN #solo");
+    assert(replies.size() == 3);
+    ExpectReply(replies[1], 4, ":ircserv 353 Taro = #solo :@Taro");
+
+    replies = SendJoin(server, 4, "JOIN #room");
+    assert(replies.size() == 5);
+    ExpectReply(replies[3], 4, ":ircserv 353 Taro = #room :@Hanako Jiro Taro");
+    if (notified) {
+      assert(kept_partial_notification);
+      return;
+    }
+  }
+  assert(false);
+}
+
 } // namespace
 
 void *operator new(std::size_t size) throw(std::bad_alloc) {
@@ -204,5 +353,11 @@ int main() {
   TestRejectedRequestsAndChannelLength();
   TestLongNamesListIsSplit();
   TestAllocationFailureRollsBackMembershipAndReplies();
-  std::cout << "JOIN tests passed" << std::endl;
+  TestQuitNotifiesSharedPeersOnce();
+  TestQuitBeforeRegistrationReleasesNickname();
+  TestQuitReasonFormatting();
+  TestQuitReasonFitsWireLine();
+  TestQuitReasonPrefixFitsWithLongUsername();
+  TestDisconnectCleansUpWhenNotificationAllocationFails();
+  std::cout << "JOIN and QUIT tests passed" << std::endl;
 }

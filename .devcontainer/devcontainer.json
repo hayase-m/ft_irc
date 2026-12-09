@@ -1,9 +1,10 @@
 {
 	"name": "ft_irc",
-	"build": {
-		"dockerfile": "Dockerfile",
-		"context": ".."
-	},
+	"dockerComposeFile": "../compose.yaml",
+	"service": "dev",
+	"runServices": ["dev", "ngircd", "ergo"],
+	"workspaceFolder": "/workspace",
+	"shutdownAction": "stopCompose",
 	"remoteUser": "vscode",
 	"customizations": {
 		"vscode": {

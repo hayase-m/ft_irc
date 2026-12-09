@@ -19,19 +19,24 @@ public:
   explicit Channels(const Clients &clients);
 
   void CollectChannelPeers(ClientId client_id, std::set<ClientId> &peers) const;
-  void RemoveInvitations(ClientId client_id);
 
   ConnectionAction HandleInvite(ClientId client_id, const IrcMessage &message,
                                 std::vector<OutgoingMessage> &replies);
 
   ConnectionAction HandleMode(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
+  ConnectionAction HandleTopic(ClientId client_id, const IrcMessage &message,
+                               std::vector<OutgoingMessage> &replies);
 
   ConnectionAction HandleJoin(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
-
   ConnectionAction HandlePart(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &replies);
+
+  void BuildQuitReplies(ClientId client_id, const char *reason_prefix,
+                        const std::string *reason,
+                        std::vector<OutgoingMessage> &replies) const;
+  void RemoveClient(ClientId client_id);
 
 private:
   typedef std::map<std::string, Channel> ChannelMap;

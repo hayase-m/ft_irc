@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <new>
+#include <set>
 #include <utility>
 
 namespace {
@@ -77,11 +78,6 @@ void Channels::CollectChannelPeers(ClientId client_id,
       }
     }
   }
-}
-
-void Channels::RemoveInvitations(ClientId client_id) {
-  for (ChannelMap::iterator it = channels_.begin(); it != channels_.end(); ++it)
-    it->second.RemoveInvitation(client_id);
 }
 
 ConnectionAction Channels::HandleInvite(ClientId client_id,
@@ -246,11 +242,14 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
                                 Channel::Role role,
                                 std::vector<OutgoingMessage> &replies) const {
   const ClientState &client = *clients_.FindClient(client_id);
+  const std::string target = MakeReplyTarget(client);
   const std::string join = MakeClientMessage(client, "JOIN", channel.GetName());
   AddReply(replies, client_id, join);
+  if (!channel.GetTopic().empty())
+    AddReply(replies, client_id,
+             MakeTopic(target, channel.GetName(), channel.GetTopic()));
 
-  const std::string header =
-      MakeNamReplyHeader(MakeReplyTarget(client), channel.GetName());
+  const std::string header = MakeNamReplyHeader(target, channel.GetName());
   std::string line = header;
   const Channel::Members &members = channel.GetMembers();
   for (Channel::Members::const_iterator it = members.begin();
@@ -266,8 +265,7 @@ void Channels::BuildJoinReplies(ClientId client_id, const Channel &channel,
   AddName(replies, client_id, header, line,
           role == Channel::kOperator ? "@" + client.nickname : client.nickname);
   AddReply(replies, client_id, line);
-  AddReply(replies, client_id,
-           MakeEndOfNames(MakeReplyTarget(client), channel.GetName()));
+  AddReply(replies, client_id, MakeEndOfNames(target, channel.GetName()));
 }
 
 ConnectionAction Channels::HandlePart(ClientId client_id,
@@ -353,6 +351,63 @@ void Channels::BuildPartReplies(ClientId client_id, const Channel &channel,
   BroadcastToChannel(channel, part_message, replies);
 }
 
+ConnectionAction Channels::HandleTopic(ClientId client_id,
+                                       const IrcMessage &message,
+                                       std::vector<OutgoingMessage> &replies) {
+  const ClientState *client = clients_.FindClient(client_id);
+  if (client == NULL)
+    return kKeepOpen;
+
+  const std::string target = MakeReplyTarget(*client);
+  if (message.params.empty() || message.params[0].empty()) {
+    AddReply(replies, client_id, MakeNeedMoreParams(target, "TOPIC"));
+    return kKeepOpen;
+  }
+
+  const std::string &name = message.params[0];
+  const ChannelMap::iterator found = channels_.find(MakeIrcNameKey(name));
+  if (found == channels_.end()) {
+    AddReply(replies, client_id,
+             MakeNoSuchChannel(target, MakeReplyChannelName(name)));
+    return kKeepOpen;
+  }
+
+  Channel &channel = found->second;
+  const std::string &channel_name = channel.GetName();
+  if (!channel.HasMember(client_id)) {
+    AddReply(replies, client_id, MakeNotOnChannel(target, channel_name));
+    return kKeepOpen;
+  }
+  if (message.params.size() == 1) {
+    AddReply(replies, client_id,
+             channel.GetTopic().empty()
+                 ? MakeNoTopic(target, channel_name)
+                 : MakeTopic(target, channel_name, channel.GetTopic()));
+    return kKeepOpen;
+  }
+  if (channel.IsTopicRestricted() && !channel.IsOperator(client_id)) {
+    AddReply(replies, client_id, MakeChanOpPrivsNeeded(target, channel_name));
+    return kKeepOpen;
+  }
+
+  // The stored topic must fit both the notice and a future 332 reply.
+  const std::string longest_target(kMaxNicknameLength, '*');
+  const std::string::size_type max_length = kMaxLineLength - kCrlfLength;
+  const std::string::size_type max_topic_length =
+      max_length - MakeTopic(longest_target, channel_name, "").size();
+  std::string topic = message.params[1].substr(0, max_topic_length);
+  std::string notice =
+      MakeClientMessage(*client, "TOPIC", channel_name + " :" + topic);
+  if (notice.size() > max_length) {
+    topic.resize(topic.size() - (notice.size() - max_length));
+    notice.resize(max_length);
+  }
+
+  BroadcastToChannel(channel, notice, replies);
+  channel.SwapTopic(topic);
+  return kKeepOpen;
+}
+
 void Channels::BroadcastToChannel(const Channel &channel, const std::string &line,
                                  std::vector<OutgoingMessage> &replies) const {
   const Channel::Members &members = channel.GetMembers();
@@ -370,4 +425,37 @@ void Channels::RemoveFromChannel(ClientId client_id,
   channel->second.RemoveMember(client_id);
   if (channel->second.IsEmpty())
     channels_.erase(channel);
+}
+
+void Channels::BuildQuitReplies(ClientId client_id, const char *reason_prefix,
+                                const std::string *reason,
+                                std::vector<OutgoingMessage> &replies) const {
+  const ClientState *client = clients_.FindClient(client_id);
+  if (client == NULL || !client->registered)
+    return;
+
+  std::set<ClientId> recipients;
+  CollectChannelPeers(client_id, recipients);
+  if (recipients.empty())
+    return;
+
+  std::string line =
+      MakeClientMessage(*client, "QUIT", std::string(":") + reason_prefix);
+  if (reason != NULL) {
+    const std::string::size_type available =
+        kMaxLineLength - kCrlfLength - line.size();
+    line.append(*reason, 0, available);
+  }
+
+  for (std::set<ClientId>::const_iterator it = recipients.begin();
+       it != recipients.end(); ++it)
+    AddReply(replies, *it, line);
+}
+
+void Channels::RemoveClient(ClientId client_id) {
+  for (ChannelMap::iterator it = channels_.begin(); it != channels_.end();) {
+    ChannelMap::iterator channel = it++;
+    channel->second.RemoveInvitation(client_id);
+    RemoveFromChannel(client_id, channel);
+  }
 }

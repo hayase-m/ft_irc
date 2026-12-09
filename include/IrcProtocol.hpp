@@ -3,6 +3,8 @@
 
 #include <string>
 
+const char kQuitReasonPrefix[] = "Quit: ";
+
 const std::string::size_type kMaxLineLength = 512;
 const std::string::size_type kCrlfLength = 2;
 const std::string::size_type kMaxNicknameLength = 9;

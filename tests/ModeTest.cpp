@@ -53,6 +53,171 @@ void ExpectNumeric(const Replies &replies, ClientId recipient,
          replies[0].line.find(":ircserv " + numeric + " ") == 0);
 }
 
+void TestInviteGrantsOneJoin() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Register(server, 3, "Jiro");
+  Send(server, 1, "JOIN #room,#other");
+  Send(server, 2, "JOIN #room");
+
+  const Replies restricted = Send(server, 1, "MODE #ROOM +i");
+  assert(restricted.size() == 2);
+  ExpectReply(restricted, 2, ":Taro!guest@ircserv MODE #room +i");
+  ExpectOnlyReply(Send(server, 3, "MODE #room"), 3,
+                  ":ircserv 324 Jiro #room +i");
+  ExpectOnlyReply(Send(server, 3, "MODE #other"), 3,
+                  ":ircserv 324 Jiro #other +");
+  ExpectNumeric(Send(server, 3, "JOIN #room"), 3, "473");
+  ExpectNumeric(Send(server, 2, "MODE #room -i"), 2, "482");
+  ExpectNumeric(Send(server, 2, "INVITE Jiro #room"), 2, "482");
+
+  Send(server, 1, "MODE #room +o Hanako");
+  const Replies invitation = Send(server, 2, "INVITE jIRO #ROOM");
+  assert(invitation.size() == 2);
+  ExpectReply(invitation, 2, ":ircserv 341 Hanako Jiro #room");
+  ExpectReply(invitation, 3, ":Hanako!guest@ircserv INVITE Jiro #room");
+  Send(server, 3, "NICK Ren");
+  ExpectReply(Send(server, 3, "JOIN #room"), 3,
+              ":Ren!guest@ircserv JOIN #room");
+  Send(server, 3, "PART #room");
+  ExpectNumeric(Send(server, 3, "JOIN #room"), 3, "473");
+
+  Send(server, 1, "MODE #room -o Hanako");
+  ExpectNumeric(Send(server, 2, "INVITE Ren #room"), 2, "482");
+  ExpectReply(Send(server, 1, "MODE #room -i"), 2,
+              ":Taro!guest@ircserv MODE #room -i");
+  assert(Send(server, 1, "MODE #room +i-i+i-i").empty());
+  ExpectReply(Send(server, 3, "JOIN #room"), 3,
+              ":Ren!guest@ircserv JOIN #room");
+  Send(server, 3, "PART #room");
+  ExpectReply(Send(server, 2, "INVITE Ren #room"), 3,
+              ":Hanako!guest@ircserv INVITE Ren #room");
+  ExpectReply(Send(server, 3, "JOIN #room"), 3,
+              ":Ren!guest@ircserv JOIN #room");
+  Send(server, 3, "PART #room");
+  Send(server, 1, "MODE #room +i");
+  ExpectNumeric(Send(server, 3, "JOIN #room"), 3, "473");
+}
+
+void TestInviteErrorsAndConnectionCleanup() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Register(server, 3, "Jiro");
+  assert(server.HandleConnected(4) == kKeepOpen);
+  Send(server, 4, "NICK Pending");
+  Send(server, 1, "JOIN #room,#other");
+  Send(server, 2, "JOIN #room");
+  Send(server, 1, "MODE #room +i");
+  Send(server, 1, "MODE #other +i");
+
+  ExpectNumeric(Send(server, 4, "INVITE Jiro #room"), 4, "451");
+  ExpectNumeric(Send(server, 1, "INVITE"), 1, "461");
+  ExpectNumeric(Send(server, 1, "INVITE Jiro :"), 1, "461");
+  ExpectNumeric(Send(server, 1, "INVITE Jiro #missing"), 1, "403");
+  ExpectNumeric(Send(server, 1, "INVITE Unknown #room"), 1, "401");
+  ExpectNumeric(Send(server, 1, "INVITE Pending #room"), 1, "401");
+  ExpectOnlyReply(Send(server, 1, "INVITE Hanako #room"), 1,
+                  ":ircserv 443 Taro Hanako #room :is already on channel");
+  ExpectNumeric(Send(server, 3, "INVITE Hanako #room"), 3, "442");
+
+  Send(server, 1, "INVITE Jiro #room");
+  Send(server, 1, "INVITE Jiro #other");
+  Replies disconnected;
+  server.HandleDisconnected(3, disconnected);
+  assert(disconnected.empty());
+  Register(server, 3, "Jiro");
+  const Replies rejected = Send(server, 3, "JOIN #room,#other");
+  assert(rejected.size() == 2);
+  ExpectReply(rejected, 3, ":ircserv 473 Jiro #room :Cannot join channel (+i)");
+  ExpectReply(rejected, 3,
+              ":ircserv 473 Jiro #other :Cannot join channel (+i)");
+
+  Send(server, 1, "INVITE Jiro #room");
+  Replies quit;
+  assert(server.HandleLine(3, "QUIT", quit) == kCloseAfterFlush);
+  ExpectOnlyReply(quit, 3, "ERROR :Closing connection");
+  Register(server, 3, "Jiro");
+  ExpectNumeric(Send(server, 3, "JOIN #room"), 3, "473");
+
+  Send(server, 1, "INVITE Jiro #other");
+  Send(server, 1, "PART #other");
+  Send(server, 1, "JOIN #other");
+  Send(server, 1, "MODE #other +i");
+  ExpectNumeric(Send(server, 3, "JOIN #other"), 3, "473");
+}
+
+void TestInviteStillRequiresKeyAndVacancy() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room");
+  ExpectOnlyReply(Send(server, 1, "MODE #room +ikl key 1"), 1,
+                  ":Taro!guest@ircserv MODE #room +kli key 1");
+  ExpectOnlyReply(Send(server, 1, "MODE #room"), 1,
+                  ":ircserv 324 Taro #room +ikl key 1");
+  Send(server, 1, "INVITE Hanako #room");
+  ExpectNumeric(Send(server, 2, "JOIN #room wrong"), 2, "475");
+  ExpectNumeric(Send(server, 2, "JOIN #room key"), 2, "471");
+  Send(server, 1, "MODE #room +l 2");
+  ExpectReply(Send(server, 2, "JOIN #room key"), 2,
+              ":Hanako!guest@ircserv JOIN #room");
+}
+
+void TestAllocationFailureDoesNotGrantInvite() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room");
+  Send(server, 1, "MODE #room +i");
+
+  const std::string line = "INVITE Hanako #room";
+  for (int allocation = 0; allocation < 256; ++allocation) {
+    Replies replies;
+    allocations_before_failure = allocation;
+    const ConnectionAction action = server.HandleLine(1, line, replies);
+    allocations_before_failure = -1;
+    if (action == kKeepOpen) {
+      assert(replies.size() == 2);
+      ExpectReply(Send(server, 2, "JOIN #room"), 2,
+                  ":Hanako!guest@ircserv JOIN #room");
+      return;
+    }
+    assert(action == kCloseNow && replies.empty());
+    ExpectNumeric(Send(server, 2, "JOIN #room"), 2, "473");
+  }
+  assert(false);
+}
+
+void TestFailedMultiJoinDoesNotConsumeInvites() {
+  IrcServer server("secret");
+  Register(server, 1, "Taro");
+  Register(server, 2, "Hanako");
+  Send(server, 1, "JOIN #room,#other");
+  Send(server, 1, "MODE #room +i");
+  Send(server, 1, "MODE #other +i");
+  Send(server, 1, "INVITE Hanako #room");
+  Send(server, 1, "INVITE Hanako #other");
+
+  const std::string line = "JOIN #room,#other";
+  for (int allocation = 0; allocation < 256; ++allocation) {
+    Replies replies;
+    allocations_before_failure = allocation;
+    const ConnectionAction action = server.HandleLine(2, line, replies);
+    allocations_before_failure = -1;
+    if (action == kKeepOpen) {
+      ExpectReply(replies, 2, ":Hanako!guest@ircserv JOIN #room");
+      ExpectReply(replies, 2, ":Hanako!guest@ircserv JOIN #other");
+      return;
+    }
+    assert(action == kCloseNow && replies.empty());
+    ExpectNumeric(Send(server, 2, "PART #room"), 2, "442");
+    ExpectNumeric(Send(server, 2, "PART #other"), 2, "442");
+  }
+  assert(false);
+}
+
 void TestJoinKeysAndModeQuery() {
   IrcServer server("secret");
   Register(server, 1, "Taro");
@@ -314,7 +479,7 @@ void TestAllocationFailureRollsBackEveryMode() {
   Send(server, 1, "JOIN #room");
   Send(server, 2, "JOIN #room");
 
-  const std::string line = "MODE #room +kllot secret 0 2 Hanako";
+  const std::string line = "MODE #room +klloit secret 0 2 Hanako";
   for (int allocation = 0; allocation < 256; ++allocation) {
     Replies replies;
     allocations_before_failure = allocation;
@@ -325,9 +490,9 @@ void TestAllocationFailureRollsBackEveryMode() {
       ExpectReply(replies, 1,
                   ":ircserv 696 Taro #room l 0 :Invalid channel limit");
       ExpectReply(replies, 2,
-                  ":Taro!guest@ircserv MODE #room +klot secret 2 Hanako");
+                  ":Taro!guest@ircserv MODE #room +kloit secret 2 Hanako");
       ExpectOnlyReply(Send(server, 2, "MODE #room"), 2,
-                      ":ircserv 324 Hanako #room +klt secret 2");
+                      ":ircserv 324 Hanako #room +iklt secret 2");
       ExpectReply(Send(server, 2, "MODE #room -l"), 1,
                   ":Hanako!guest@ircserv MODE #room -l");
       return;
@@ -500,6 +665,11 @@ void *operator new(std::size_t size) throw(std::bad_alloc) {
 void operator delete(void *memory) throw() { std::free(memory); }
 
 int main() {
+  TestInviteGrantsOneJoin();
+  TestInviteErrorsAndConnectionCleanup();
+  TestInviteStillRequiresKeyAndVacancy();
+  TestAllocationFailureDoesNotGrantInvite();
+  TestFailedMultiJoinDoesNotConsumeInvites();
   TestJoinKeysAndModeQuery();
   TestLimitAndVacancies();
   TestOperatorChangesAreChannelLocal();

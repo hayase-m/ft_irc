@@ -83,6 +83,8 @@ std::string FormatUserLimit(std::size_t limit) {
 std::string DescribeModes(const Channel &channel, bool show_arguments) {
   std::string modes = "+";
   std::string arguments;
+  if (channel.IsInviteOnly())
+    modes += 'i';
   if (!channel.GetKey().empty()) {
     modes += 'k';
     if (show_arguments)
@@ -156,6 +158,7 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
   const std::vector<std::string> &params = message.params;
   std::size_t index = 1;
   std::size_t parameterized_changes = 0;
+  bool invite_only = channel.IsInviteOnly();
   bool topic_restricted = channel.IsTopicRestricted();
   // Keep the first validation error even when later modes are accepted.
   std::string error;
@@ -175,6 +178,10 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
       const char mode = *it;
       if (IsModeSign(mode)) {
         adding = mode == '+';
+        continue;
+      }
+      if (mode == 'i') {
+        invite_only = adding;
         continue;
       }
       if (mode == 't') {
@@ -234,7 +241,9 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
       changes.push_back(change);
     }
   }
-  // A command can flip the flag repeatedly. Announce its final value once.
+  // Announce the final value of each flag once per command.
+  if (invite_only != channel.IsInviteOnly())
+    changes.push_back(ModeChange('i', invite_only));
   if (topic_restricted != channel.IsTopicRestricted())
     changes.push_back(ModeChange('t', topic_restricted));
   return error;
@@ -330,6 +339,8 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
       channel.SwapKey(it->argument);
     else if (it->mode == 'l')
       channel.SetUserLimit(it->limit);
+    else if (it->mode == 'i')
+      channel.SetInviteOnly(it->adding);
     else if (it->mode == 't')
       channel.SetTopicRestricted(it->adding);
     else

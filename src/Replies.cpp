@@ -121,6 +121,18 @@ std::string MakeNoSuchNick(const std::string &target,
          " :No such nick/channel";
 }
 
+std::string MakeInviting(const std::string &target, const std::string &nickname,
+                         const std::string &channel_name) {
+  return ":ircserv 341 " + target + " " + nickname + " " + channel_name;
+}
+
+std::string MakeUserOnChannel(const std::string &target,
+                              const std::string &nickname,
+                              const std::string &channel_name) {
+  return ":ircserv 443 " + target + " " + nickname + " " + channel_name +
+         " :is already on channel";
+}
+
 std::string MakeUserNotInChannel(const std::string &target,
                                  const std::string &nickname,
                                  const std::string &channel_name) {
@@ -152,6 +164,12 @@ std::string MakeBadChannelKey(const std::string &target,
                               const std::string &channel_name) {
   return ":ircserv 475 " + target + " " + channel_name +
          " :Cannot join channel (+k)";
+}
+
+std::string MakeInviteOnlyChannel(const std::string &target,
+                                  const std::string &channel_name) {
+  return ":ircserv 473 " + target + " " + channel_name +
+         " :Cannot join channel (+i)";
 }
 
 std::string MakeChanOpPrivsNeeded(const std::string &target,

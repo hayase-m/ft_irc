@@ -15,6 +15,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
+  AddCommand("INVITE", &IrcServer::HandleInvite, true);
   AddCommand("MODE", &IrcServer::HandleMode, true);
   AddCommand("TOPIC", &IrcServer::HandleTopic, true);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
@@ -85,6 +86,12 @@ ConnectionAction
 IrcServer::HandleRegistration(ClientId client_id, const IrcMessage &message,
                               std::vector<OutgoingMessage> &outgoing_messages) {
   return registration_.HandleMessage(client_id, message, outgoing_messages);
+}
+
+ConnectionAction
+IrcServer::HandleInvite(ClientId client_id, const IrcMessage &message,
+                        std::vector<OutgoingMessage> &outgoing_messages) {
+  return channels_.HandleInvite(client_id, message, outgoing_messages);
 }
 
 ConnectionAction

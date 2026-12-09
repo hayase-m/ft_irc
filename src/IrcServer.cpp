@@ -20,6 +20,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("TOPIC", &IrcServer::HandleTopic, true);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
+  AddCommand("KICK", &IrcServer::HandleKick, true);
   AddCommand("QUIT", &IrcServer::HandleQuit, false);
 }
 
@@ -160,6 +161,12 @@ ConnectionAction
 IrcServer::HandlePart(ClientId client_id, const IrcMessage &message,
                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandlePart(client_id, message, outgoing_messages);
+}
+
+ConnectionAction
+IrcServer::HandleKick(ClientId client_id, const IrcMessage &message,
+                      std::vector<OutgoingMessage> &outgoing_messages) {
+  return channels_.HandleKick(client_id, message, outgoing_messages);
 }
 
 ConnectionAction

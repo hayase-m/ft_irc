@@ -408,11 +408,100 @@ ConnectionAction Channels::HandleTopic(ClientId client_id,
   return kKeepOpen;
 }
 
+ConnectionAction Channels::HandleKick(ClientId client_id,
+                                      const IrcMessage &message,
+                                      std::vector<OutgoingMessage> &replies) {
+  const ClientState *client = clients_.FindClient(client_id);
+  if (client == NULL)
+    return kKeepOpen;
+
+  const std::vector<OutgoingMessage>::size_type initial_replies = replies.size();
+  try {
+    const std::string target = MakeReplyTarget(*client);
+    if (message.params.size() < 2 || message.params[0].empty() ||
+        message.params[1].empty()) {
+      AddReply(replies, client_id, MakeNeedMoreParams(target, "KICK"));
+      return kKeepOpen;
+    }
+
+    const std::string &name = message.params[0];
+    const ChannelMap::iterator channel = channels_.find(MakeIrcNameKey(name));
+    if (channel == channels_.end())
+      AddReply(replies, client_id,
+               MakeNoSuchChannel(target, MakeReplyChannelName(name)));
+    else if (!channel->second.HasMember(client_id))
+      AddReply(replies, client_id,
+               MakeNotOnChannel(target, channel->second.GetName()));
+    else if (!channel->second.IsOperator(client_id))
+      AddReply(replies, client_id,
+               MakeChanOpPrivsNeeded(target, channel->second.GetName()));
+    else
+      KickChannelMembers(channel, client_id, message, replies);
+  } catch (const std::bad_alloc &) {
+    replies.erase(replies.begin() + initial_replies, replies.end());
+  }
+  return kKeepOpen;
+}
+
+void Channels::KickChannelMembers(ChannelMap::iterator channel,
+                                  ClientId client_id, const IrcMessage &message,
+                                  std::vector<OutgoingMessage> &replies) {
+  const ClientState &client = *clients_.FindClient(client_id);
+  const std::string &name = channel->second.GetName();
+  const std::string &nicknames = message.params[1];
+  const bool has_reason = message.params.size() >= 3 && !message.params[2].empty();
+  std::set<ClientId> kicked;
+
+  std::string::size_type start = 0;
+  while (true) {
+    if (kicked.count(client_id) != 0) {
+      AddReply(replies, client_id, MakeNotOnChannel(client.nickname, name));
+      break;
+    }
+
+    const std::string::size_type end = nicknames.find(',', start);
+    const std::string nickname = nicknames.substr(start, end - start);
+    ClientId member_id;
+    const ClientState *member =
+        clients_.FindClientIdByNickname(nickname, member_id)
+            ? clients_.FindClient(member_id)
+            : NULL;
+    if (member == NULL || !member->registered) {
+      AddReply(replies, client_id, MakeNoSuchNick(client.nickname, nickname));
+    } else if (!channel->second.HasMember(member_id) ||
+               kicked.count(member_id) != 0) {
+      AddReply(replies, client_id,
+               MakeUserNotInChannel(client.nickname, member->nickname, name));
+    } else {
+      const std::string params = name + " " + member->nickname + " :";
+      std::string line = MakeClientMessage(
+          client, "KICK", has_reason ? params : params + client.nickname);
+      if (has_reason)
+        line.append(message.params[2], 0,
+                    kMaxLineLength - kCrlfLength - line.size());
+      BroadcastToChannel(channel->second, line, replies, &kicked);
+      kicked.insert(member_id);
+    }
+
+    if (end == std::string::npos)
+      break;
+    start = end + 1;
+  }
+
+  // Commit only after the entire command's notifications have been prepared.
+  for (std::set<ClientId>::const_iterator it = kicked.begin(); it != kicked.end();
+       ++it)
+    RemoveFromChannel(*it, channel);
+}
+
 void Channels::BroadcastToChannel(const Channel &channel, const std::string &line,
-                                 std::vector<OutgoingMessage> &replies) const {
+                                  std::vector<OutgoingMessage> &replies,
+                                  const std::set<ClientId> *excluded) const {
   const Channel::Members &members = channel.GetMembers();
   for (Channel::Members::const_iterator it = members.begin();
        it != members.end(); ++it) {
+    if (excluded != NULL && excluded->count(it->first) != 0)
+      continue;
     const ClientState *member = clients_.FindClient(it->first);
     if (member == NULL || !member->registered)
       continue;

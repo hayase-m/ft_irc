@@ -27,6 +27,7 @@ OBJDIR = objs
 OBJS = $(SRCS:%.cpp=$(OBJDIR)/%.o)
 JOIN_TEST = $(OBJDIR)/join_test
 MODE_TEST = $(OBJDIR)/mode_test
+KICK_TEST = $(OBJDIR)/kick_test
 SERVER_TEST_OBJS = $(addprefix $(OBJDIR)/,IrcServer.o Channel.o ChannelMode.o \
                    Channels.o Registration.o Clients.o IrcMessage.o IrcName.o \
                    OutgoingMessage.o Replies.o)
@@ -35,7 +36,7 @@ RM = rm -rf
 all: $(NAME)
 
 # Include generated dependency files. '-' ignores missing files on first build.
--include $(OBJS:.o=.d) $(JOIN_TEST).d $(MODE_TEST).d
+-include $(OBJS:.o=.d) $(JOIN_TEST).d $(MODE_TEST).d $(KICK_TEST).d
 
 $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
@@ -58,6 +59,12 @@ test-mode: $(MODE_TEST)
 $(MODE_TEST): tests/ModeTest.cpp $(SERVER_TEST_OBJS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
 
+test-kick: $(KICK_TEST)
+	$(KICK_TEST)
+
+$(KICK_TEST): tests/KickTest.cpp $(SERVER_TEST_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
+
 clean:
 	$(RM) $(OBJDIR)
 
@@ -68,4 +75,4 @@ fclean: clean
 re: fclean
 	@$(MAKE) all
 
-.PHONY: all clean fclean re test-join test-mode
+.PHONY: all clean fclean re test-join test-mode test-kick

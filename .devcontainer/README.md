@@ -1,21 +1,21 @@
-# Docker 開発環境
+# Docker開発環境
 
 ## 使い方
 
-1. Docker Desktop や OrbStack など、Docker を実行できる環境を起動する。
-2. VS Code に Dev Containers 拡張機能をインストールする。
-3. ft_irc リポジトリを VS Code で開く。
-4. コマンドパレットから `Dev Containers: Reopen in Container` を実行する。
+1. Docker DesktopやOrbStackなど、Dockerを実行できる環境を起動する。
+2. VS CodeにDev Containers拡張機能をインストールする。
+3. ft_ircリポジトリをVS Codeで開く。
+4. コマンドパレットから`Dev Containers: Reopen in Container`を実行する。
 
-macOS と Docker を切り替えるときは、ビルド前に必ず現在の環境で `make fclean` を実行して生成物を作り直す。
+macOSとDockerを切り替えるときは、ビルド前に必ず現在の環境で`make fclean`を実行して生成物を作り直す。
 
 ## サービス
 
-| サービス | 内容 | `dev` からの接続先 |
+| サービス | 内容 | `dev`からの接続先 |
 | --- | --- | --- |
-| `dev` | Ubuntu 22.04。ircserv のビルド・実行と、irssi・nc による接続に使う | `localhost` |
-| `ngircd` | 比較用の IRC サーバー ngIRCd。パスワードは `pass` | `ngircd` の 6667 番 |
-| `ergo` | 比較用の IRC サーバー Ergo。パスワードなし | `ergo` の 6667 番 |
+| `dev` | Ubuntu 22.04。ircservのビルド・実行と、irssi・ncによる接続に使う | `localhost` |
+| `ngircd` | 比較用のIRCサーバーngIRCd。パスワードは`pass` | `ngircd`の6667番 |
+| `ergo` | 比較用のIRCサーバーErgo。パスワードなし | `ergo`の6667番 |
 
 ## 動作確認
 

@@ -12,6 +12,10 @@
 #include <vector>
 
 namespace {
+volatile std::sig_atomic_t g_stop_requested = 0;
+
+void RequestStop(int) { g_stop_requested = 1; }
+
 unsigned short ParsePort(const std::string &text) {
   if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos)
     throw std::invalid_argument("port must contain only digits");
@@ -77,10 +81,13 @@ int main(int argc, char **argv) {
     return 1;
   }
   std::signal(SIGPIPE, SIG_IGN);
+  std::signal(SIGINT, RequestStop);
+  std::signal(SIGTERM, RequestStop);
+  std::signal(SIGQUIT, RequestStop);
   try {
     Transport transport(ParsePort(argv[1]));
     IrcServer server(argv[2]);
-    while (true) {
+    while (!g_stop_requested) {
       const std::vector<TransportEvent> events = transport.WaitForEvents();
       HandleDisconnectedClients(transport, server);
       for (std::vector<TransportEvent>::size_type i = 0; i < events.size();
@@ -93,4 +100,5 @@ int main(int argc, char **argv) {
     std::cerr << "ircserv: " << e.what() << std::endl;
     return 1;
   }
+  return 0;
 }

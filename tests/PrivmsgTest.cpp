@@ -133,7 +133,7 @@ void TestErrorsAndConnectionRemainsUsable() {
   replies = SendPrivmsg(server, 1, "PRIVMSG #missing :hello");
   assert(replies.size() == 1);
   ExpectReply(replies[0], 1,
-              ":ircserv 403 Alice #missing :No such channel");
+              ":ircserv 401 Alice #missing :No such nick/channel");
 
   replies = SendPrivmsg(server, 3, "PRIVMSG Bob :hello");
   assert(replies.size() == 1);

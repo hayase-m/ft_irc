@@ -62,7 +62,8 @@ std::string MakeTopic(const std::string &target,
                       const std::string &topic);
 
 std::string MakeNoSuchNick(const std::string &target,
-                           const std::string &nickname);
+                           const std::string &name,
+                           std::string::size_type max_name_length);
 
 std::string MakeInviting(const std::string &target, const std::string &nickname,
                          const std::string &channel_name);

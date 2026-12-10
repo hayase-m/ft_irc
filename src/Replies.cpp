@@ -124,9 +124,10 @@ std::string MakeTopic(const std::string &target,
 }
 
 std::string MakeNoSuchNick(const std::string &target,
-                           const std::string &nickname) {
+                           const std::string &name,
+                           std::string::size_type max_name_length) {
   return ":ircserv 401 " + target + " " +
-         MakeReplyParameter(nickname, kMaxNicknameLength) +
+         MakeReplyParameter(name, max_name_length) +
          " :No such nick/channel";
 }
 

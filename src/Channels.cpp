@@ -141,7 +141,8 @@ ConnectionAction Channels::HandleInvite(ClientId client_id,
           ? clients_.FindClient(invitee_id)
           : NULL;
   if (invitee == NULL || !invitee->registered) {
-    AddReply(replies, client_id, MakeNoSuchNick(target, nickname));
+    AddReply(replies, client_id,
+             MakeNoSuchNick(target, nickname, kMaxNicknameLength));
     return kKeepOpen;
   }
   if (channel.HasMember(invitee_id)) {
@@ -490,7 +491,8 @@ void Channels::KickChannelMembers(ChannelMap::iterator channel,
             ? clients_.FindClient(member_id)
             : NULL;
     if (member == NULL || !member->registered) {
-      AddReply(replies, client_id, MakeNoSuchNick(client.nickname, nickname));
+      AddReply(replies, client_id,
+               MakeNoSuchNick(client.nickname, nickname, kMaxNicknameLength));
     } else if (!channel->second.HasMember(member_id) ||
                kicked.count(member_id) != 0) {
       AddReply(replies, client_id,

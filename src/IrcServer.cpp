@@ -234,22 +234,22 @@ IrcServer::HandlePrivmsg(ClientId client_id, const IrcMessage &message,
     std::set<ClientId> recipients;
     if (target.empty()) {
       AddReply(outgoing_messages, client_id,
-               MakeNoSuchNick(reply_target, target));
+               MakeNoSuchNick(reply_target, target, kMaxNicknameLength));
     } else if (target[0] == '#' || target[0] == '&') {
       if (!channels_.CollectChannelMembers(target, client_id, recipients)) {
         AddReply(outgoing_messages, client_id,
-                 MakeNoSuchChannel(reply_target, target));
+                 MakeNoSuchNick(reply_target, target, kMaxChannelLength));
       }
     } else {
       ClientId recipient_id;
       if (!clients_.FindClientIdByNickname(target, recipient_id)) {
         AddReply(outgoing_messages, client_id,
-                 MakeNoSuchNick(reply_target, target));
+                 MakeNoSuchNick(reply_target, target, kMaxNicknameLength));
       } else {
         const ClientState *recipient = clients_.FindClient(recipient_id);
         if (recipient == NULL || !recipient->registered) {
           AddReply(outgoing_messages, client_id,
-                   MakeNoSuchNick(reply_target, target));
+                   MakeNoSuchNick(reply_target, target, kMaxNicknameLength));
         } else {
           recipients.insert(recipient_id);
         }

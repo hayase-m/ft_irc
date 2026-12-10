@@ -85,8 +85,7 @@ std::string MakeNoTextToSend(const std::string &target) {
 
 std::string MakeNoSuchNick(const std::string &target,
                            const std::string &nickname) {
-  return ":ircserv 401 " + target + " " + nickname +
-         " :No such nick/channel";
+  return ":ircserv 401 " + target + " " + nickname + " :No such nick/channel";
 }
 
 std::string MakeNeedMoreParams(const std::string &target,
@@ -123,7 +122,8 @@ std::string MakeNoTopic(const std::string &target,
   return ":ircserv 331 " + target + " " + channel_name + " :No topic is set";
 }
 
-std::string MakeTopic(const std::string &target, const std::string &channel_name,
+std::string MakeTopic(const std::string &target,
+                      const std::string &channel_name,
                       const std::string &topic) {
   return ":ircserv 332 " + target + " " + channel_name + " :" + topic;
 }
@@ -187,7 +187,7 @@ std::string MakeInviteOnlyChannel(const std::string &target,
 }
 
 std::string MakeChanOpPrivsNeeded(const std::string &target,
-                                 const std::string &channel_name) {
+                                  const std::string &channel_name) {
   return ":ircserv 482 " + target + " " + channel_name +
          " :You're not channel operator";
 }

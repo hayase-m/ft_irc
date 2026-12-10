@@ -2,8 +2,8 @@
 #include "ClientState.hpp"
 #include "IrcMessage.hpp"
 #include "IrcName.hpp"
-#include "Replies.hpp"
 #include "IrcProtocol.hpp"
+#include "Replies.hpp"
 
 #include <cstddef>
 #include <new>
@@ -149,7 +149,7 @@ IrcServer::HandleUserMode(ClientId client_id, const IrcMessage &message,
 
 ConnectionAction
 IrcServer::HandleTopic(ClientId client_id, const IrcMessage &message,
-                      std::vector<OutgoingMessage> &outgoing_messages) {
+                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandleTopic(client_id, message, outgoing_messages);
 }
 
@@ -205,9 +205,9 @@ void IrcServer::RemoveClient(ClientId client_id, const char *reason_prefix,
   clients_.RemoveClient(client_id);
 }
 
-ConnectionAction IrcServer::HandlePrivmsg(
-    ClientId client_id, const IrcMessage &message,
-    std::vector<OutgoingMessage> &outgoing_messages) {
+ConnectionAction
+IrcServer::HandlePrivmsg(ClientId client_id, const IrcMessage &message,
+                         std::vector<OutgoingMessage> &outgoing_messages) {
   const ClientState *sender = clients_.FindClient(client_id);
   if (sender == NULL)
     return kKeepOpen;

@@ -257,8 +257,12 @@ IrcServer::HandlePrivmsg(ClientId client_id, const IrcMessage &message,
     }
 
     if (!recipients.empty()) {
-      const std::string line =
-          MakeClientMessage(*sender, "PRIVMSG", target + " :" + text);
+      std::string line = MakeClientMessage(*sender, "PRIVMSG", target + " :");
+      if (line.size() < kMaxLineLength - kCrlfLength) {
+        const std::string::size_type max_length =
+            kMaxLineLength - kCrlfLength - line.size();
+        line += text.substr(0, max_length);
+      }
       for (std::set<ClientId>::const_iterator it = recipients.begin();
            it != recipients.end(); ++it)
         AddReply(outgoing_messages, *it, line);

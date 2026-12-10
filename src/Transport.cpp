@@ -27,21 +27,23 @@ void AddEvent(std::vector<TransportEvent> &events, TransportEvent::Type type,
   events.push_back(event);
 }
 
-bool ReceiveClientLines(Connection &connection, ClientId client_id,
-                        std::vector<TransportEvent> &events) {
+Connection::ReceiveResult
+ReceiveClientLines(Connection &connection, ClientId client_id,
+                   std::vector<TransportEvent> &events) {
   std::vector<std::string> lines;
-  if (!connection.ReceiveLines(lines))
-    return false;
+  const Connection::ReceiveResult result = connection.ReceiveLines(lines);
+  if (result != Connection::kReceived)
+    return result;
   try {
     events.reserve(events.size() + lines.size());
   } catch (const std::bad_alloc &) {
-    return false;
+    return Connection::kReceiveFailed;
   }
   for (std::size_t i = 0; i < lines.size(); ++i) {
     AddEvent(events, TransportEvent::kLineReceived, client_id);
     events.back().line.swap(lines[i]);
   }
-  return true;
+  return Connection::kReceived;
 }
 } // namespace
 
@@ -124,10 +126,19 @@ void Transport::HandleConnectionEvents(std::vector<TransportEvent> &events) {
       Disconnect(client_id);
       continue;
     }
-    if ((ready & POLLIN) &&
-        !ReceiveClientLines(connection, client_id, events)) {
-      Disconnect(client_id);
-      continue;
+    if (ready & POLLIN) {
+      const Connection::ReceiveResult result =
+          ReceiveClientLines(connection, client_id, events);
+      if (result == Connection::kReceiveFailed) {
+        Disconnect(client_id);
+        continue;
+      }
+      if (result == Connection::kLineTooLong) {
+        QueueClientLineToSend(client_id,
+                              "ERROR :Closing connection (Request too long)");
+        DisconnectAfterFlush(client_id);
+        continue;
+      }
     }
     if (((ready & POLLOUT) && !connection.SendQueuedData()) ||
         (connection.GetClosePending() && !connection.HasDataToSend()))

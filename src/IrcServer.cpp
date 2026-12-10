@@ -11,8 +11,8 @@
 #include <utility>
 
 IrcServer::IrcServer(const std::string &password)
-    : clients_(), channels_(clients_),
-      registration_(password, clients_, channels_), commands_() {
+  : clients_(), channels_(clients_),
+    registration_(password, clients_, channels_), commands_() {
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
@@ -222,38 +222,52 @@ IrcServer::HandlePrivmsg(ClientId client_id, const IrcMessage &message,
     return kKeepOpen;
   }
 
-  const std::string &target = message.params[0];
+  const std::string &targets = message.params[0];
   const std::string &text = message.params[1];
+  std::string::size_type target_start = 0;
+  while (target_start <= targets.size()) {
+    const std::string::size_type comma = targets.find(',', target_start);
+    const std::string target = targets.substr(
+        target_start,
+        comma == std::string::npos ? std::string::npos : comma - target_start);
 
-  std::set<ClientId> recipients;
-  if (target[0] == '#' || target[0] == '&') {
-    if (!channels_.CollectChannelMembers(target, client_id, recipients)) {
-      AddReply(outgoing_messages, client_id,
-               MakeNoSuchChannel(reply_target, target));
-      return kKeepOpen;
-    }
-  } else {
-    ClientId recipient_id;
-    if (!clients_.FindClientIdByNickname(target, recipient_id)) {
+    std::set<ClientId> recipients;
+    if (target.empty()) {
       AddReply(outgoing_messages, client_id,
                MakeNoSuchNick(reply_target, target));
-      return kKeepOpen;
+    } else if (target[0] == '#' || target[0] == '&') {
+      if (!channels_.CollectChannelMembers(target, client_id, recipients)) {
+        AddReply(outgoing_messages, client_id,
+                 MakeNoSuchChannel(reply_target, target));
+      }
+    } else {
+      ClientId recipient_id;
+      if (!clients_.FindClientIdByNickname(target, recipient_id)) {
+        AddReply(outgoing_messages, client_id,
+                 MakeNoSuchNick(reply_target, target));
+      } else {
+        const ClientState *recipient = clients_.FindClient(recipient_id);
+        if (recipient == NULL || !recipient->registered) {
+          AddReply(outgoing_messages, client_id,
+                   MakeNoSuchNick(reply_target, target));
+        } else {
+          recipients.insert(recipient_id);
+        }
+      }
     }
 
-    const ClientState *recipient = clients_.FindClient(recipient_id);
-    if (recipient == NULL || !recipient->registered) {
-      AddReply(outgoing_messages, client_id,
-               MakeNoSuchNick(reply_target, target));
-      return kKeepOpen;
+    if (!recipients.empty()) {
+      const std::string line =
+          MakeClientMessage(*sender, "PRIVMSG", target + " :" + text);
+      for (std::set<ClientId>::const_iterator it = recipients.begin();
+           it != recipients.end(); ++it)
+        AddReply(outgoing_messages, *it, line);
     }
-    recipients.insert(recipient_id);
+
+    if (comma == std::string::npos)
+      break;
+    target_start = comma + 1;
   }
-
-  const std::string line =
-      MakeClientMessage(*sender, "PRIVMSG", target + " :" + text);
-  for (std::set<ClientId>::const_iterator it = recipients.begin();
-       it != recipients.end(); ++it)
-    AddReply(outgoing_messages, *it, line);
 
   return kKeepOpen;
 }

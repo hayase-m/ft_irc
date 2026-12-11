@@ -46,11 +46,7 @@ flowchart TD
     send -->|error| close
 ```
 
-`socket()` creates the listening socket. `SO_REUSEADDR` lets the server bind the same port again right after a restart. `bind()` attaches the socket to the port given on the command line, and `listen()` makes it accept connections.
-
-After that the server waits in a single `poll()` call that covers the listening socket and every client socket. Every socket is non-blocking, and the server reads from or writes to a socket only after `poll()` reports it ready. A new connection on the listening socket is taken with `accept()` and added to the `poll()` set.
-
-`recv()` appends incoming bytes to the client's buffer. Each complete line ending in CRLF is handled as a command, and an incomplete line waits in the buffer for the rest. Replies go into the client's send queue. While the queue has data, the socket is also watched for writing, and `send()` sends as much as the socket accepts. A client that closes the connection or causes a socket error is removed and its socket closed.
+All sockets are non-blocking and share a single `poll()` call. Each client's input is buffered until a line ending in CRLF arrives, and replies are queued and sent when `poll()` reports the socket writable.
 
 ### Source layout
 
@@ -138,34 +134,6 @@ Commands for trying each feature:
 /quote PRIVMSG #test :hello
 ```
 
-### Seeing what Irssi actually sends
-
-Irssi translates its own commands into IRC messages and adds some on its own, such as `CAP LS 302` before registration and a `MODE` query after joining a channel. The raw log shows every line on the wire.
-
-```
-/rawlog open ~/ircserv-raw.log
-/rawlog close
-```
-
-`/rawlog open` writes from that point on, so it misses the registration if the connection is already up. To record from the first line, open the log as part of the connection:
-
-```
-/connect -rawlog ~/ircserv-raw.log 127.0.0.1 6667 pass alice
-```
-
-`/rawlog save <file>` writes out the lines Irssi already holds in memory. `/set rawlog_lines` sets how many it holds.
-
-In the file, `<<` marks a line Irssi sent and `>>` a line it received. Joining a channel looks like this:
-
-```
-<< JOIN #test
->> :alice!alice@ircserv JOIN #test
->> :ircserv 353 alice = #test :@alice
->> :ircserv 366 alice #test :End of NAMES list
-```
-
-`tail -f ~/ircserv-raw.log` in another terminal shows the traffic live.
-
 ## Resources
 
 IRC protocol:
@@ -196,6 +164,5 @@ Clients and servers we tested with:
 We used AI for the following:
 
 - Talking through design options, such as how to split responsibilities between the network layer and the IRC logic, before making the decision ourselves.
-- Help with writing the server code.
-- Writing the test files in `tests/`.
+- Help with writing the code.
 - Proofreading this README.

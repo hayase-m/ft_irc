@@ -16,11 +16,12 @@ Connection::~Connection() { close(fd_); }
 
 int Connection::GetSocketFd() const { return fd_; }
 
-bool Connection::ReceiveLines(std::vector<std::string> &lines) {
+Connection::ReceiveResult
+Connection::ReceiveLines(std::vector<std::string> &lines) {
   char buffer[4096];
   const ssize_t received = recv(fd_, buffer, sizeof(buffer), 0);
   if (received <= 0)
-    return false;
+    return kReceiveFailed;
   try {
     read_buffer_.append(buffer, static_cast<std::string::size_type>(received));
     while (true) {
@@ -29,21 +30,21 @@ bool Connection::ReceiveLines(std::vector<std::string> &lines) {
         break;
       const std::string line = read_buffer_.substr(0, line_end);
       if (line.size() > 510)
-        return false;
+        return kLineTooLong;
       lines.push_back(line);
       read_buffer_.erase(0, line_end + kCrlfLength);
     }
     if (read_buffer_.empty())
-      return true;
+      return kReceived;
     if (read_buffer_.size() >= kMaxLineLength)
-      return false;
+      return kLineTooLong;
     if (read_buffer_[read_buffer_.size() - 1] != '\r' &&
         (read_buffer_.size() >= kMaxLineLength - 1))
-      return false;
+      return kLineTooLong;
   } catch (const std::bad_alloc &) {
-    return false;
+    return kReceiveFailed;
   }
-  return true;
+  return kReceived;
 }
 
 bool Connection::QueueLineToSend(const std::string &line) {

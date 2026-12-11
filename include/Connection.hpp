@@ -6,11 +6,13 @@
 
 class Connection {
 public:
+  enum ReceiveResult { kReceived, kReceiveFailed, kLineTooLong };
+
   explicit Connection(int fd);
   ~Connection();
 
   int GetSocketFd() const;
-  bool ReceiveLines(std::vector<std::string> &lines);
+  ReceiveResult ReceiveLines(std::vector<std::string> &lines);
   bool QueueLineToSend(const std::string &line);
   bool HasDataToSend() const;
   bool SendQueuedData();

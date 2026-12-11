@@ -2,16 +2,17 @@
 #include "ClientState.hpp"
 #include "IrcMessage.hpp"
 #include "IrcName.hpp"
-#include "Replies.hpp"
 #include "IrcProtocol.hpp"
+#include "Replies.hpp"
 
 #include <cstddef>
 #include <new>
+#include <set>
 #include <utility>
 
 IrcServer::IrcServer(const std::string &password)
-    : clients_(), channels_(clients_),
-      registration_(password, clients_, channels_), commands_() {
+  : clients_(), channels_(clients_),
+    registration_(password, clients_, channels_), commands_() {
   AddCommand("PASS", &IrcServer::HandleRegistration, false);
   AddCommand("NICK", &IrcServer::HandleRegistration, false);
   AddCommand("USER", &IrcServer::HandleRegistration, false);
@@ -20,6 +21,7 @@ IrcServer::IrcServer(const std::string &password)
   AddCommand("TOPIC", &IrcServer::HandleTopic, true);
   AddCommand("JOIN", &IrcServer::HandleJoin, true);
   AddCommand("PART", &IrcServer::HandlePart, true);
+  AddCommand("PRIVMSG", &IrcServer::HandlePrivmsg, true);
   AddCommand("KICK", &IrcServer::HandleKick, true);
   AddCommand("QUIT", &IrcServer::HandleQuit, false);
 }
@@ -147,7 +149,7 @@ IrcServer::HandleUserMode(ClientId client_id, const IrcMessage &message,
 
 ConnectionAction
 IrcServer::HandleTopic(ClientId client_id, const IrcMessage &message,
-                      std::vector<OutgoingMessage> &outgoing_messages) {
+                       std::vector<OutgoingMessage> &outgoing_messages) {
   return channels_.HandleTopic(client_id, message, outgoing_messages);
 }
 
@@ -201,4 +203,75 @@ void IrcServer::RemoveClient(ClientId client_id, const char *reason_prefix,
 
   channels_.RemoveClient(client_id);
   clients_.RemoveClient(client_id);
+}
+
+ConnectionAction
+IrcServer::HandlePrivmsg(ClientId client_id, const IrcMessage &message,
+                         std::vector<OutgoingMessage> &outgoing_messages) {
+  const ClientState *sender = clients_.FindClient(client_id);
+  if (sender == NULL)
+    return kKeepOpen;
+
+  const std::string reply_target = MakeReplyTarget(*sender);
+  if (message.params.empty() || message.params[0].empty()) {
+    AddReply(outgoing_messages, client_id, MakeNoRecipient(reply_target));
+    return kKeepOpen;
+  }
+  if (message.params.size() < 2 || message.params[1].empty()) {
+    AddReply(outgoing_messages, client_id, MakeNoTextToSend(reply_target));
+    return kKeepOpen;
+  }
+
+  const std::string &targets = message.params[0];
+  const std::string &text = message.params[1];
+  std::string::size_type target_start = 0;
+  while (target_start <= targets.size()) {
+    const std::string::size_type comma = targets.find(',', target_start);
+    const std::string target = targets.substr(
+        target_start,
+        comma == std::string::npos ? std::string::npos : comma - target_start);
+
+    std::set<ClientId> recipients;
+    if (target.empty()) {
+      AddReply(outgoing_messages, client_id,
+               MakeNoSuchNick(reply_target, target, kMaxNicknameLength));
+    } else if (target[0] == '#' || target[0] == '&') {
+      if (!channels_.CollectChannelMembers(target, client_id, recipients)) {
+        AddReply(outgoing_messages, client_id,
+                 MakeNoSuchNick(reply_target, target, kMaxChannelLength));
+      }
+    } else {
+      ClientId recipient_id;
+      if (!clients_.FindClientIdByNickname(target, recipient_id)) {
+        AddReply(outgoing_messages, client_id,
+                 MakeNoSuchNick(reply_target, target, kMaxNicknameLength));
+      } else {
+        const ClientState *recipient = clients_.FindClient(recipient_id);
+        if (recipient == NULL || !recipient->registered) {
+          AddReply(outgoing_messages, client_id,
+                   MakeNoSuchNick(reply_target, target, kMaxNicknameLength));
+        } else {
+          recipients.insert(recipient_id);
+        }
+      }
+    }
+
+    if (!recipients.empty()) {
+      std::string line = MakeClientMessage(*sender, "PRIVMSG", target + " :");
+      if (line.size() < kMaxLineLength - kCrlfLength) {
+        const std::string::size_type max_length =
+            kMaxLineLength - kCrlfLength - line.size();
+        line += text.substr(0, max_length);
+      }
+      for (std::set<ClientId>::const_iterator it = recipients.begin();
+           it != recipients.end(); ++it)
+        AddReply(outgoing_messages, *it, line);
+    }
+
+    if (comma == std::string::npos)
+      break;
+    target_start = comma + 1;
+  }
+
+  return kKeepOpen;
 }

@@ -34,6 +34,10 @@ std::string MakeNotOnChannel(const std::string &target,
 
 std::string MakeNotRegistered(const std::string &target);
 
+std::string MakeNoRecipient(const std::string &target);
+
+std::string MakeNoTextToSend(const std::string &target);
+
 std::string MakeNeedMoreParams(const std::string &target,
                                const std::string &command);
 
@@ -53,11 +57,13 @@ std::string MakeUserModeIs(const std::string &target, const std::string &modes);
 std::string MakeNoTopic(const std::string &target,
                         const std::string &channel_name);
 
-std::string MakeTopic(const std::string &target, const std::string &channel_name,
+std::string MakeTopic(const std::string &target,
+                      const std::string &channel_name,
                       const std::string &topic);
 
 std::string MakeNoSuchNick(const std::string &target,
-                           const std::string &nickname);
+                           const std::string &name,
+                           std::string::size_type max_name_length);
 
 std::string MakeInviting(const std::string &target, const std::string &nickname,
                          const std::string &channel_name);
@@ -86,7 +92,7 @@ std::string MakeInviteOnlyChannel(const std::string &target,
                                   const std::string &channel_name);
 
 std::string MakeChanOpPrivsNeeded(const std::string &target,
-                                 const std::string &channel_name);
+                                  const std::string &channel_name);
 
 std::string MakeUnknownUserMode(const std::string &target);
 

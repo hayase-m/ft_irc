@@ -138,10 +138,10 @@ std::string ValidateModeChange(const Clients &clients, const Channel &channel,
     change.argument = FormatUserLimit(change.limit);
   } else if (change.mode == 'o') {
     if (!clients.FindClientIdByNickname(argument, change.member))
-      return MakeNoSuchNick(target, argument);
+      return MakeNoSuchNick(target, argument, kMaxNicknameLength);
     const ClientState &member = *clients.FindClient(change.member);
     if (!member.registered)
-      return MakeNoSuchNick(target, argument);
+      return MakeNoSuchNick(target, argument, kMaxNicknameLength);
     if (!channel.HasMember(change.member))
       return MakeUserNotInChannel(target, member.nickname, name);
     change.argument = member.nickname;

@@ -42,8 +42,8 @@ bool IsChannelFull(const Channel &channel, const Clients &clients) {
 
   // Count only connected members while main still retains disconnected IDs.
   std::size_t count = 0;
-  for (Channel::Members::const_iterator it = members.begin(); it != members.end();
-       ++it) {
+  for (Channel::Members::const_iterator it = members.begin();
+       it != members.end(); ++it) {
     const ClientState *member = clients.FindClient(it->first);
     if (member != NULL && member->registered && ++count == limit)
       return true;
@@ -78,6 +78,27 @@ void Channels::CollectChannelPeers(ClientId client_id,
       }
     }
   }
+}
+
+bool Channels::CollectChannelMembers(const std::string &channel_name,
+                                     ClientId sender_id,
+                                     std::set<ClientId> &recipients) const {
+  const std::string key = MakeIrcNameKey(channel_name);
+  const ChannelMap::const_iterator channel = channels_.find(key);
+  if (channel == channels_.end())
+    return false;
+
+  const Channel::Members &members = channel->second.GetMembers();
+  for (Channel::Members::const_iterator it = members.begin();
+       it != members.end(); ++it) {
+    if (it->first == sender_id)
+      continue;
+
+    const ClientState *client = clients_.FindClient(it->first);
+    if (client != NULL && client->registered)
+      recipients.insert(it->first);
+  }
+  return true;
 }
 
 ConnectionAction Channels::HandleInvite(ClientId client_id,
@@ -120,7 +141,8 @@ ConnectionAction Channels::HandleInvite(ClientId client_id,
           ? clients_.FindClient(invitee_id)
           : NULL;
   if (invitee == NULL || !invitee->registered) {
-    AddReply(replies, client_id, MakeNoSuchNick(target, nickname));
+    AddReply(replies, client_id,
+             MakeNoSuchNick(target, nickname, kMaxNicknameLength));
     return kKeepOpen;
   }
   if (channel.HasMember(invitee_id)) {
@@ -219,17 +241,17 @@ void Channels::JoinChannel(ClientId client_id, const std::string &name,
       return;
     }
     if (!existing.GetKey().empty() && existing.GetKey() != join_key) {
-      AddReply(replies, client_id,
-               MakeBadChannelKey(
-                   MakeReplyTarget(*clients_.FindClient(client_id)),
-                   existing.GetName()));
+      AddReply(
+          replies, client_id,
+          MakeBadChannelKey(MakeReplyTarget(*clients_.FindClient(client_id)),
+                            existing.GetName()));
       return;
     }
     if (IsChannelFull(existing, clients_)) {
-      AddReply(replies, client_id,
-               MakeChannelIsFull(
-                   MakeReplyTarget(*clients_.FindClient(client_id)),
-                   existing.GetName()));
+      AddReply(
+          replies, client_id,
+          MakeChannelIsFull(MakeReplyTarget(*clients_.FindClient(client_id)),
+                            existing.GetName()));
       return;
     }
     BuildJoinReplies(client_id, existing, Channel::kMember, replies);
@@ -415,7 +437,8 @@ ConnectionAction Channels::HandleKick(ClientId client_id,
   if (client == NULL)
     return kKeepOpen;
 
-  const std::vector<OutgoingMessage>::size_type initial_replies = replies.size();
+  const std::vector<OutgoingMessage>::size_type initial_replies =
+      replies.size();
   try {
     const std::string target = MakeReplyTarget(*client);
     if (message.params.size() < 2 || message.params[0].empty() ||
@@ -449,7 +472,8 @@ void Channels::KickChannelMembers(ChannelMap::iterator channel,
   const ClientState &client = *clients_.FindClient(client_id);
   const std::string &name = channel->second.GetName();
   const std::string &nicknames = message.params[1];
-  const bool has_reason = message.params.size() >= 3 && !message.params[2].empty();
+  const bool has_reason =
+      message.params.size() >= 3 && !message.params[2].empty();
   std::set<ClientId> kicked;
 
   std::string::size_type start = 0;
@@ -467,7 +491,8 @@ void Channels::KickChannelMembers(ChannelMap::iterator channel,
             ? clients_.FindClient(member_id)
             : NULL;
     if (member == NULL || !member->registered) {
-      AddReply(replies, client_id, MakeNoSuchNick(client.nickname, nickname));
+      AddReply(replies, client_id,
+               MakeNoSuchNick(client.nickname, nickname, kMaxNicknameLength));
     } else if (!channel->second.HasMember(member_id) ||
                kicked.count(member_id) != 0) {
       AddReply(replies, client_id,
@@ -489,12 +514,13 @@ void Channels::KickChannelMembers(ChannelMap::iterator channel,
   }
 
   // Commit only after the entire command's notifications have been prepared.
-  for (std::set<ClientId>::const_iterator it = kicked.begin(); it != kicked.end();
-       ++it)
+  for (std::set<ClientId>::const_iterator it = kicked.begin();
+       it != kicked.end(); ++it)
     RemoveFromChannel(*it, channel);
 }
 
-void Channels::BroadcastToChannel(const Channel &channel, const std::string &line,
+void Channels::BroadcastToChannel(const Channel &channel,
+                                  const std::string &line,
                                   std::vector<OutgoingMessage> &replies,
                                   const std::set<ClientId> *excluded) const {
   const Channel::Members &members = channel.GetMembers();

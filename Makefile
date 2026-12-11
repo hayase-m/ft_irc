@@ -26,6 +26,7 @@ OBJDIR = objs
 # main.cpp -> objs/main.o
 OBJS = $(SRCS:%.cpp=$(OBJDIR)/%.o)
 JOIN_TEST = $(OBJDIR)/join_test
+PRIVMSG_TEST = $(OBJDIR)/privmsg_test
 MODE_TEST = $(OBJDIR)/mode_test
 KICK_TEST = $(OBJDIR)/kick_test
 CONNECTION_TEST = $(OBJDIR)/connection_test
@@ -38,7 +39,7 @@ all: $(NAME)
 
 # Include generated dependency files. '-' ignores missing files on first build.
 -include $(OBJS:.o=.d) $(JOIN_TEST).d $(MODE_TEST).d $(KICK_TEST).d \
-         $(CONNECTION_TEST).d
+         $(PRIVMSG_TEST).d $(CONNECTION_TEST).d
 
 $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
@@ -67,6 +68,12 @@ test-kick: $(KICK_TEST)
 $(KICK_TEST): tests/KickTest.cpp $(SERVER_TEST_OBJS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
 
+test-privmsg: $(PRIVMSG_TEST)
+	$(PRIVMSG_TEST)
+
+$(PRIVMSG_TEST): tests/PrivmsgTest.cpp $(SERVER_TEST_OBJS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(filter %.o,$^) -o $@
+
 test-connection: $(CONNECTION_TEST)
 	$(CONNECTION_TEST)
 
@@ -83,4 +90,4 @@ fclean: clean
 re: fclean
 	@$(MAKE) all
 
-.PHONY: all clean fclean re test-join test-mode test-kick test-connection
+.PHONY: all clean fclean re test-join test-mode test-kick test-privmsg test-connection

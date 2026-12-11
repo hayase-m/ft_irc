@@ -11,5 +11,6 @@ const std::string::size_type kMaxNicknameLength = 9;
 const std::string::size_type kMaxChannelLength = 50;
 const std::string::size_type kMaxChannelKeyLength = 23;
 const std::string::size_type kMaxModeParameterChanges = 3;
+const std::string::size_type kMaxUsernameLength = 18;
 
 #endif

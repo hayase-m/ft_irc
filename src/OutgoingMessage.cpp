@@ -21,5 +21,5 @@ std::string MakeClientMessage(const ClientState &client,
       client.username.find('\0') == std::string::npos;
   const std::string &username =
       valid_username ? client.username : client.nickname;
-  return prefix + username + suffix;
+  return prefix + client.username + suffix;
 }

@@ -134,8 +134,13 @@ void Transport::HandleConnectionEvents(std::vector<TransportEvent> &events) {
         continue;
       }
       if (result == Connection::kLineTooLong) {
-        QueueClientLineToSend(client_id,
-                              "ERROR :Closing connection (Request too long)");
+        try {
+          QueueClientLineToSend(client_id,
+                                "ERROR :Closing connection (Request too long)");
+        } catch (const std::bad_alloc &) {
+          Disconnect(client_id);
+          continue;
+        }
         DisconnectAfterFlush(client_id);
         continue;
       }

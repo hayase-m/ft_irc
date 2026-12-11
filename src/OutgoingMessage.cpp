@@ -1,6 +1,5 @@
 #include "OutgoingMessage.hpp"
 #include "ClientState.hpp"
-#include "IrcProtocol.hpp"
 
 void AddReply(std::vector<OutgoingMessage> &replies, ClientId client_id,
               const std::string &line) {

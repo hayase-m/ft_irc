@@ -166,7 +166,7 @@ void Registration::HandleUser(ClientId client_id, ClientState &client,
 		if (ch <= ' ' || ch >= 0x7f || ch == '@')
 			*it = '_';
 	}
-
+  
 	client.username = username;
 	client.realname = message.params[3];
 }

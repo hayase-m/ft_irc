@@ -14,6 +14,7 @@
 
 namespace {
 const ClientId kExhaustedClientId = 0;
+const int kPollTimeoutMs = 200;
 
 void ThrowSocketError(const std::string &operation) {
   throw std::runtime_error(operation + ": " + std::strerror(errno));
@@ -82,7 +83,7 @@ Transport::~Transport() {
 std::vector<TransportEvent> Transport::WaitForEvents() {
   std::vector<TransportEvent> events;
   BuildPollFds();
-  if (poll(&poll_fds_[0], poll_fds_.size(), -1) == -1) {
+  if (poll(&poll_fds_[0], poll_fds_.size(), kPollTimeoutMs) == -1) {
     if (errno == EINTR)
       return events;
     ThrowSocketError("poll");

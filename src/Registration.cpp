@@ -27,7 +27,7 @@ bool IsValidNickname(const std::string &nickname) {
   return first_characters.find(nickname[0]) != std::string::npos &&
          nickname.find_first_not_of(all_characters) == std::string::npos;
 }
-} // namespace
+}
 
 Registration::Registration(const std::string &server_password, Clients &clients,
                            const Channels &channels)

@@ -46,7 +46,7 @@ ReceiveClientLines(Connection &connection, ClientId client_id,
   }
   return Connection::kReceived;
 }
-} // namespace
+}
 
 Transport::Transport(unsigned short port) : listen_fd_(-1), next_client_id_(1) {
   listen_fd_ = socket(AF_INET, SOCK_STREAM, 0);

@@ -95,7 +95,7 @@ void TestPeerCloseIsReceiveFailure() {
   assert(pair.connection->ReceiveLines(lines) == Connection::kReceiveFailed);
 }
 
-} // namespace
+}
 
 int main() {
   TestLineOfMaxLengthIsReceived();

@@ -198,7 +198,6 @@ void IrcServer::RemoveClient(ClientId client_id, const char *reason_prefix,
     channels_.BuildQuitReplies(client_id, reason_prefix, reason,
                                outgoing_messages);
   } catch (const std::bad_alloc &) {
-    // Keep completed notifications and still clear the departing client.
   }
 
   channels_.RemoveClient(client_id);

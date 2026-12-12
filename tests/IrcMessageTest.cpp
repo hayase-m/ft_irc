@@ -23,27 +23,22 @@ int main()
         {"USER hugh 0 * :Hugh Example",
             true, "USER", {"hugh", "0", "*", "Hugh Example"}, 4},
 
-        // 余分な区切り空白を読み飛ばす。
         {"  NICK   taro  ", true, "NICK", {"taro"}, 1},
 
-        // 末尾引数の空白やコロンを保持する。
         {"PRIVMSG #42 : hello  world ",
             true, "PRIVMSG", {"#42", " hello  world "}, 2},
         {"PRIVMSG #42 :hello:world",
             true, "PRIVMSG", {"#42", "hello:world"}, 2},
         {"PRIVMSG #42 :", true, "PRIVMSG", {"#42", ""}, 2},
 
-        // 引数の途中にあるコロンは通常の文字。
         {"PASS abc:def", true, "PASS", {"abc:def"}, 1},
 
-        // 引数不足や未知のコマンドも、分解自体は成功する。
         {"PRIVMSG #42", true, "PRIVMSG", {"#42"}, 1},
         {"NICK", true, "NICK", {0}, 0},
         {"UNKNOWN value", true, "UNKNOWN", {"value"}, 1},
         {"001 taro :Welcome",
             true, "001", {"taro", "Welcome"}, 2},
 
-        // 空行・構文不正。
         {"", false, "", {0}, 0},
         {"   ", false, "", {0}, 0},
         {":", false, "", {0}, 0},
@@ -62,7 +57,6 @@ int main()
     {
         const TestCase &test = cases[i];
 
-        // 成功時・失敗時とも、古い結果が残らないことを確認する。
         message.command = "OLD";
         message.params.clear();
         message.params.push_back("old parameter");

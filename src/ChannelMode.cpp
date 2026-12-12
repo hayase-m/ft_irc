@@ -160,7 +160,6 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
   std::size_t parameterized_changes = 0;
   bool invite_only = channel.IsInviteOnly();
   bool topic_restricted = channel.IsTopicRestricted();
-  // Keep the first validation error even when later modes are accepted.
   std::string error;
   while (index < params.size()) {
     const bool first_group = index == 1;
@@ -207,8 +206,6 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
           continue;
         }
       } else if (mode == 'k' && params.size() - index > remaining) {
-        // An optional old key must leave the remaining required arguments and
-        // the start of the next signed mode group intact.
         const ModeChange *previous = FindPreviousChange(changes, change);
         const std::string &key =
             previous == NULL ? channel.GetKey() : previous->argument;
@@ -241,7 +238,6 @@ std::string PrepareModeChanges(const Clients &clients, const Channel &channel,
       changes.push_back(change);
     }
   }
-  // Announce the final value of each flag once per command.
   if (invite_only != channel.IsInviteOnly())
     changes.push_back(ModeChange('i', invite_only));
   if (topic_restricted != channel.IsTopicRestricted())
@@ -328,8 +324,6 @@ ConnectionAction Channels::HandleMode(ClientId client_id,
   if (changes.empty())
     return kKeepOpen;
 
-  // Prepare all notifications before mutating state. The commit only swaps or
-  // assigns existing values, so a failed allocation cannot leave half a MODE.
   BroadcastToChannel(channel, MakeModeNotice(*client, channel, changes),
                      replies);
 

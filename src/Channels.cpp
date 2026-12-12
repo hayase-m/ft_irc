@@ -40,7 +40,6 @@ bool IsChannelFull(const Channel &channel, const Clients &clients) {
   if (limit == 0 || members.size() < limit)
     return false;
 
-  // Count only connected members while main still retains disconnected IDs.
   std::size_t count = 0;
   for (Channel::Members::const_iterator it = members.begin();
        it != members.end(); ++it) {
@@ -203,7 +202,6 @@ ConnectionAction Channels::HandleJoin(ClientId client_id,
     }
     return kCloseNow;
   }
-  // A later JOIN in the same command can roll back earlier memberships.
   for (std::vector<ChannelMap::iterator>::const_iterator it = joined.begin();
        it != joined.end(); ++it)
     (*it)->second.RemoveInvitation(client_id);
@@ -412,7 +410,6 @@ ConnectionAction Channels::HandleTopic(ClientId client_id,
     return kKeepOpen;
   }
 
-  // The stored topic must fit both the notice and a future 332 reply.
   const std::string longest_target(kMaxNicknameLength, '*');
   const std::string::size_type max_length = kMaxLineLength - kCrlfLength;
   const std::string::size_type max_topic_length =
@@ -513,7 +510,6 @@ void Channels::KickChannelMembers(ChannelMap::iterator channel,
     start = end + 1;
   }
 
-  // Commit only after the entire command's notifications have been prepared.
   for (std::set<ClientId>::const_iterator it = kicked.begin();
        it != kicked.end(); ++it)
     RemoveFromChannel(*it, channel);

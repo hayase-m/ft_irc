@@ -259,7 +259,7 @@ void TestKickAllocationFailurePreservesMembershipAndClearsReplies() {
   assert(false);
 }
 
-}
+} // namespace
 
 void *operator new(std::size_t size) throw(std::bad_alloc) {
   if (allocations_before_failure == 0)

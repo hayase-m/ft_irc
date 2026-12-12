@@ -16,7 +16,7 @@ std::string MakeReplyParameter(const std::string &value,
   return value;
 }
 
-}
+} // namespace
 
 std::string MakeReplyTarget(const ClientState &client) {
   return client.nickname.empty() ? "*" : client.nickname;

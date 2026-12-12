@@ -8,7 +8,7 @@
 
 namespace {
 const std::string::size_type kMaxWriteBufferSize = 200 * 1024;
-}
+} // namespace
 
 Connection::Connection(int fd) : fd_(fd), close_pending_(false) {}
 

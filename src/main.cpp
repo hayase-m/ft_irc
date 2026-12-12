@@ -73,7 +73,7 @@ void HandleEvent(Transport &transport, IrcServer &server,
     transport.Disconnect(event.client_id);
   }
 }
-}
+} // namespace
 
 int main(int argc, char **argv) {
   if (argc != 3) {

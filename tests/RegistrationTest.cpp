@@ -177,7 +177,7 @@ void TestAllocationFailures()
     assert(false);
 }
 
-}
+} // namespace
 
 void *operator new(std::size_t size) throw(std::bad_alloc)
 {

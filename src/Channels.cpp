@@ -50,7 +50,7 @@ bool IsChannelFull(const Channel &channel, const Clients &clients) {
   return false;
 }
 
-}
+} // namespace
 
 std::string Channels::MakeReplyChannelName(const std::string &name) {
   const bool can_use = !name.empty() && name.size() <= kMaxChannelLength &&

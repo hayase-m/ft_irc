@@ -267,7 +267,7 @@ std::string MakeModeNotice(const ClientState &client, const Channel &channel,
                            channel.GetName() + " " + modes + arguments);
 }
 
-}
+} // namespace
 
 ConnectionAction Channels::HandleMode(ClientId client_id,
                                       const IrcMessage &message,

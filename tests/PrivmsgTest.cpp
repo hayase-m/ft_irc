@@ -146,7 +146,7 @@ void TestErrorsAndConnectionRemainsUsable() {
               ":Alice!user@ircserv PRIVMSG Bob :still works");
 }
 
-}
+} // namespace
 
 int main() {
   TestPrivateMessageIsSentOnlyToTarget();

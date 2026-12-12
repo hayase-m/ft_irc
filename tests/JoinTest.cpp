@@ -286,7 +286,7 @@ void TestQuitReasonPrefixFitsWithLongUsername() {
   std::vector<OutgoingMessage> replies;
   assert(server.HandleLine(1, "QUIT :a", replies) == kCloseAfterFlush);
   assert(replies.size() == 2);
-  ExpectReply(replies[1], 2, ":Taro!Taro@ircserv QUIT :Quit: a");
+  ExpectReply(replies[1], 2, ":Taro!" + std::string(18, 'u') + "@ircserv QUIT :Quit: a");
 }
 
 void TestDisconnectCleansUpWhenNotificationAllocationFails() {

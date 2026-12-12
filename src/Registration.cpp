@@ -160,11 +160,15 @@ void Registration::HandleUser(ClientId client_id, ClientState &client,
     return;
   }
 
-  const std::string &username = message.params[0];
-  const std::string &realname = message.params[3];
-
-  client.username = username;
-  client.realname = realname;
+	std::string username = message.params[0].substr(0, kMaxUsernameLength);
+	for (std::string::iterator it = username.begin(); it != username.end(); ++it){
+		const unsigned char ch = static_cast<unsigned char>(*it);
+		if (ch <= ' ' || ch >= 0x7f || ch == '@')
+			*it = '_';
+	}
+  
+	client.username = username;
+	client.realname = message.params[3];
 }
 
 ConnectionAction
